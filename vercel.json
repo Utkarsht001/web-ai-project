@@ -7,7 +7,9 @@
       "config": {
         "includeFiles": [
           "frontend/**",
-          "postman_collection.json"
+          "postman_collection.json",
+          "backend/routes/**",
+          "backend/node_modules/swagger-ui-dist/**"
         ]
       }
     }

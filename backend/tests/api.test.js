@@ -36,6 +36,61 @@ describe('Utkarsh Tripathi Full-Stack Web & AI API Suite', () => {
       expect(res.body.info.title).toContain('Utkarsh Tripathi');
       expect(res.body.info.contact.name).toBe('Utkarsh Tripathi');
     });
+
+    test('Swagger UI /api-docs redirects cleanly and serves CSS/JS assets with proper MIME types', async () => {
+      const redirectRes = await request(app).get('/api-docs');
+      expect(redirectRes.status).toBe(301);
+      expect(redirectRes.headers.location).toBe('/api-docs/');
+
+      const htmlRes = await request(app).get('/api-docs/');
+      expect(htmlRes.status).toBe(200);
+      expect(htmlRes.headers['content-type']).toContain('text/html');
+      expect(htmlRes.text).toContain('swagger-ui-bundle.js');
+
+      const cssRes = await request(app).get('/api-docs/swagger-ui.css');
+      expect(cssRes.status).toBe(200);
+      expect(cssRes.headers['content-type']).toContain('text/css');
+
+      const bundleRes = await request(app).get('/api-docs/swagger-ui-bundle.js');
+      expect(bundleRes.status).toBe(200);
+      expect(bundleRes.headers['content-type']).toContain('application/javascript');
+
+      const presetRes = await request(app).get('/api-docs/swagger-ui-standalone-preset.js');
+      expect(presetRes.status).toBe(200);
+      expect(presetRes.headers['content-type']).toContain('application/javascript');
+
+      const initRes = await request(app).get('/api-docs/swagger-ui-init.js');
+      expect(initRes.status).toBe(200);
+      expect(initRes.headers['content-type']).toContain('application/javascript');
+    });
+
+    test('Express trust proxy handles X-Forwarded-For cleanly without rate-limit errors', async () => {
+      expect(app.get('trust proxy')).toBe(1);
+      const res = await request(app)
+        .get('/api/health')
+        .set('X-Forwarded-For', '203.0.113.195');
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('healthy');
+    });
+
+    test('Production mode returns 503 instead of silent in-memory fallback when MongoDB is disconnected', async () => {
+      const origEnv = process.env.NODE_ENV;
+      const origUri = process.env.MONGO_URI;
+      try {
+        process.env.NODE_ENV = 'production';
+        delete process.env.MONGO_URI;
+        const booksRes = await request(app).get('/api/books');
+        expect(booksRes.status).toBe(503);
+        expect(booksRes.body.success).toBe(false);
+
+        const healthRes = await request(app).get('/api/health');
+        expect(healthRes.status).toBe(503);
+        expect(healthRes.body.database.mode).toBe('unavailable');
+      } finally {
+        process.env.NODE_ENV = origEnv;
+        if (origUri !== undefined) process.env.MONGO_URI = origUri;
+      }
+    });
   });
 
   describe('Project 4: CRUD Inventory/Note API (/api/crud/items)', () => {

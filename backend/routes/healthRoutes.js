@@ -9,10 +9,12 @@ const router = express.Router();
 // Project 12 & 13: Health-check endpoint
 router.get('/health', (_req, res) => {
   const db = getDBStatus();
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const healthy = !isProd || db.connected;
   const mem = process.memoryUsage();
-  res.status(200).json({
-    success: true,
-    status: 'healthy',
+  res.status(healthy ? 200 : 503).json({
+    success: healthy,
+    status: healthy ? 'healthy' : 'degraded',
     author: 'Utkarsh Tripathi',
     service: 'Full-Stack Web & AI Suite API',
     timestamp: new Date().toISOString(),

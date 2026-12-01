@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const { getDBStatus } = require('../config/db');
+const { getDBStatus, isProductionEnv } = require('../config/db');
 const Item = require('../models/Item');
 const User = require('../models/User');
 const Book = require('../models/Book');
@@ -208,7 +208,13 @@ function resetMemoryForTests() {
 }
 
 function useMongo() {
-  return getDBStatus().connected;
+  const status = getDBStatus();
+  if (!status.connected && isProductionEnv()) {
+    const err = new Error('Database connection unavailable in production.');
+    err.statusCode = 503;
+    throw err;
+  }
+  return status.connected;
 }
 
 // Generic CRUD helpers
