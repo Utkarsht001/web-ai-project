@@ -4,6 +4,8 @@ const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
 const { getSecurityConfig } = require('./middleware/security');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+const { connectDB, getDBStatus } = require('./config/db');
+const { seedMongoIfEmpty } = require('./utils/dataStore');
 
 const crudRoutes = require('./routes/crudRoutes');
 const authRoutes = require('./routes/authRoutes');
@@ -23,6 +25,20 @@ app.use(express.json({ limit: '6mb' }));
 app.use(express.urlencoded({ extended: true, limit: '6mb' }));
 app.use(sanitizeInput);
 app.use('/api', apiLimiter);
+
+// Lazy serverless DB initialization (for Vercel / cold starts)
+let dbInitPromise = null;
+app.use('/api', async (_req, _res, next) => {
+  if (process.env.NODE_ENV !== 'test' && !getDBStatus().connected) {
+    if (!dbInitPromise) {
+      dbInitPromise = connectDB()
+        .then((res) => (res.connected ? seedMongoIfEmpty() : null))
+        .catch(() => null);
+    }
+    await dbInitPromise;
+  }
+  next();
+});
 
 // Swagger / OpenAPI Documentation (Project 6)
 app.get('/api-docs.json', (_req, res) => {
