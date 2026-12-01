@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ContentCraft AI by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #faf5ff; color: #1e1b4b; min-height: 100vh; display: flex; flex-direction: column; }
+    nav, footer { background: #3b0764; color: #faf5ff; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    main { flex: 1; width: min(1140px, 92%); margin: 1.5rem auto; display: grid; grid-template-columns: 380px 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e9d5ff; border-radius: 16px; padding: 1.3rem; }
+    .tabs { display: flex; gap: 0.45rem; margin-bottom: 1rem; }
+    .tab-btn { flex: 1; padding: 0.55rem; border: 1px solid #d8b4fe; background: #faf5ff; color: #581c87; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .tab-btn.active { background: #7e22ce; color: #fff; border-color: #7e22ce; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.7rem; }
+    input, select { width: 100%; margin-top: 0.25rem; padding: 0.58rem 0.75rem; border: 1px solid #d8b4fe; border-radius: 8px; }
+    .btn-gen { width: 100%; padding: 0.7rem; background: #7e22ce; color: #fff; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    .output { background: #fcfaff; border: 1px solid #e9d5ff; border-radius: 12px; padding: 1.1rem; line-height: 1.6; min-height: 220px; }
+    .hist-item { border: 1px solid #e9d5ff; border-radius: 10px; padding: 0.75rem; margin-top: 0.65rem; cursor: pointer; }
+    .hist-item:hover { background: #faf5ff; }
+  </style>
+</head>
+<body>
+  <nav>
+    <strong>ContentCraft AI by Utkarsh Tripathi</strong>
+    <a href="../index.html" style="color:#e9d5ff;text-decoration:none;font-weight:600;">← All Apps</a>
+  </nav>
+
+  <main>
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-type="blog">Blog Posts</button>
+        <button type="button" class="tab-btn" data-type="email">Emails</button>
+        <button type="button" class="tab-btn" data-type="social">Social</button>
+      </div>
+      <form id="contentForm">
+        <label>Topic *<input id="cTopic" required placeholder="Launching an AI Productivity SaaS" /></label>
+        <label>Target Audience<input id="cAudience" value="Developers & Startup Founders" /></label>
+        <label>Tone
+          <select id="cTone">
+            <option value="Engaging">Engaging</option>
+            <option value="Professional">Professional</option>
+            <option value="Witty">Witty</option>
+            <option value="Executive">Executive</option>
+          </select>
+        </label>
+        <label>Keywords (comma-separated)<input id="cKeywords" placeholder="AI, automation, workflow" /></label>
+        <button type="submit" class="btn-gen" id="genContentBtn">Generate Content</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.8rem;">
+        <h2 style="margin:0;">Generated Output</h2>
+        <button id="copyContentBtn" style="background:#f3e8ff;color:#6b21a8;border:none;padding:0.45rem 0.9rem;border-radius:8px;font-weight:600;cursor:pointer;">Copy</button>
+      </div>
+      <div id="contentOutput" class="output">Choose a tab, enter your topic, and click Generate Content.</div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1.4rem;">
+        <h3 style="margin:0;">Saved History (Local Storage)</h3>
+        <button id="clearHistoryBtn" style="background:#fee2e2;color:#b91c1c;border:none;padding:0.35rem 0.7rem;border-radius:6px;cursor:pointer;">Clear</button>
+      </div>
+      <div id="historyList"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>ContentCraft AI by Utkarsh Tripathi</strong></span>
+    <span>Blogs · Professional Emails · Social Media Captions</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script src="../shared/markdown.js"></script>
+  <script>
+    const HIST_KEY = 'ut_contentcraft_history_v1';
+    let currentType = 'blog';
+    let lastRaw = '';
+    let history = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentType = btn.dataset.type;
+      });
+    });
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      list.replaceChildren();
+      if (!history.length) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:0.88rem;">No saved generations yet.</p>';
+        return;
+      }
+      history.slice(0, 8).forEach((item) => {
+        const div = document.createElement('div');
+        div.className = 'hist-item';
+        div.innerHTML = `<strong>[${item.type.toUpperCase()}] ${item.topic}</strong><div style="font-size:0.8rem;color:#6b7280;">${item.audience} · ${item.tone}</div>`;
+        div.onclick = () => {
+          lastRaw = item.content;
+          document.getElementById('contentOutput').innerHTML = renderSimpleMarkdown(item.content);
+        };
+        list.appendChild(div);
+      });
+    }
+
+    document.getElementById('contentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = document.getElementById('contentOutput');
+      out.textContent = 'Generating content...';
+      try {
+        const payload = {
+          type: currentType,
+          topic: document.getElementById('cTopic').value.trim(),
+          audience: document.getElementById('cAudience').value.trim(),
+          tone: document.getElementById('cTone').value,
+          keywords: document.getElementById('cKeywords').value.trim()
+        };
+        const res = await utFetch('/api/content/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        lastRaw = res.data.content;
+        out.innerHTML = renderSimpleMarkdown(lastRaw);
+        history.unshift({ ...payload, content: lastRaw, createdAt: new Date().toISOString() });
+        localStorage.setItem(HIST_KEY, JSON.stringify(history.slice(0, 20)));
+        renderHistory();
+      } catch (err) {
+        out.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+      }
+    });
+
+    document.getElementById('copyContentBtn').onclick = async () => {
+      if (!lastRaw) return;
+      await navigator.clipboard.writeText(lastRaw);
+    };
+    document.getElementById('clearHistoryBtn').onclick = () => {
+      history = [];
+      localStorage.removeItem(HIST_KEY);
+      renderHistory();
+    };
+
+    renderHistory();
+  </script>
+</body>
+</html>

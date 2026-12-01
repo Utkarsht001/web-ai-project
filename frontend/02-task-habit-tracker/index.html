@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Utkarsh Tripathi's Interactive Workspace — Task & Habit Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="workspace-header">
+    <div class="container header-inner">
+      <div>
+        <h1>Utkarsh Tripathi's Interactive Workspace</h1>
+        <p class="subtitle">Dynamic Task &amp; Habit Tracker powered by Vanilla DOM Manipulation</p>
+      </div>
+      <div class="header-actions">
+        <a href="../index.html" class="btn-outline">All Apps</a>
+        <button id="themeToggleBtn" class="btn-theme" type="button" aria-label="Toggle Light/Dark Theme">
+          🌙 Dark Mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container workspace-main">
+    <!-- Live Statistics Strip -->
+    <section class="stats-grid" aria-label="Live Progress Statistics">
+      <div class="stat-card">
+        <span class="stat-label">Total Tasks</span>
+        <strong id="statTotal" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Completed</span>
+        <strong id="statCompleted" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Pending</span>
+        <strong id="statPending" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Completion Rate</span>
+        <strong id="statRate" class="stat-value">0%</strong>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace-columns">
+      <!-- Left: Add Task + Daily Habits -->
+      <aside class="panel">
+        <h2>Add New Task</h2>
+        <form id="taskForm" class="stack-form">
+          <label>
+            Task Title
+            <input type="text" id="taskTitle" required placeholder="e.g., Ship REST API Swagger docs" />
+          </label>
+          <div class="two-col">
+            <label>
+              Category
+              <select id="taskCategory">
+                <option value="Work">Work</option>
+                <option value="Study">Study</option>
+                <option value="Health">Health</option>
+                <option value="Personal">Personal</option>
+              </select>
+            </label>
+            <label>
+              Priority
+              <select id="taskPriority">
+                <option value="High">High</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Due Date
+            <input type="date" id="taskDueDate" />
+          </label>
+          <button type="submit" class="btn-primary">+ Add Task</button>
+        </form>
+
+        <hr class="divider" />
+        <div class="habits-header">
+          <h2>Daily Habits</h2>
+          <span id="habitSummary" class="badge">0/0 today</span>
+        </div>
+        <div class="habit-add-row">
+          <input type="text" id="habitInput" placeholder="New daily habit..." />
+          <button type="button" id="addHabitBtn" class="btn-secondary">Add</button>
+        </div>
+        <ul id="habitList" class="habit-list"></ul>
+      </aside>
+
+      <!-- Right: Filter, Sort & Dynamic Task List -->
+      <section class="panel">
+        <div class="controls-bar">
+          <input type="search" id="searchInput" placeholder="Search tasks..." aria-label="Search tasks" />
+          <select id="statusFilter" aria-label="Filter by status">
+            <option value="all">All Status</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+          </select>
+          <select id="categoryFilter" aria-label="Filter by category">
+            <option value="all">All Categories</option>
+            <option value="Work">Work</option>
+            <option value="Study">Study</option>
+            <option value="Health">Health</option>
+            <option value="Personal">Personal</option>
+          </select>
+          <select id="sortSelect" aria-label="Sort tasks">
+            <option value="newest">Sort: Newest</option>
+            <option value="priority">Sort: Priority</option>
+            <option value="dueDate">Sort: Due Date</option>
+            <option value="alpha">Sort: A–Z</option>
+          </select>
+        </div>
+
+        <ul id="taskList" class="task-list"></ul>
+        <p id="emptyState" class="empty-state" hidden>No matching tasks found. Add one to get started!</p>
+
+        <div class="list-footer">
+          <button type="button" id="clearCompletedBtn" class="btn-outline-danger">Clear Completed</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="workspace-footer">
+    <div class="container footer-inner">
+      <span><strong>Developed by Utkarsh Tripathi</strong></span>
+      <span>Interactive DOM Manipulation Web Page · Pure HTML, CSS &amp; JS</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

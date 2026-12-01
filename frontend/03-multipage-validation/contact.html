@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact | Utkarsh Tripathi Digital</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="index.html">Utkarsh Tripathi Digital</a>
+      <button id="hamburgerBtn" class="hamburger" aria-expanded="false" aria-label="Toggle menu">☰</button>
+      <nav id="siteNav" class="site-nav">
+        <a href="index.html">Home</a>
+        <a href="about.html">About</a>
+        <a href="services.html">Services</a>
+        <a href="contact.html" class="active">Contact</a>
+        <a href="register.html">Register</a>
+        <a href="../index.html">All Apps</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="form-card">
+      <h1>Contact Us</h1>
+      <p>All fields validate live as you type.</p>
+      <form id="contactForm" novalidate>
+        <div class="field">
+          <label for="cName">Full Name *</label>
+          <input type="text" id="cName" required placeholder="Utkarsh Tripathi" />
+          <div id="cNameMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="cEmail">Email Address *</label>
+          <input type="email" id="cEmail" required placeholder="you@example.com" />
+          <div id="cEmailMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="cPhone">Phone Number *</label>
+          <input type="tel" id="cPhone" required placeholder="+91 9876543210" />
+          <div id="cPhoneMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="cMessage">Project Message *</label>
+          <textarea id="cMessage" rows="4" required placeholder="Describe your inquiry..."></textarea>
+          <div id="cMessageMsg" class="feedback"></div>
+        </div>
+        <button type="submit" class="btn">Submit Contact Form</button>
+        <div id="contactResult" class="alert-ok" hidden>
+          Thank you! Your validated inquiry was submitted to Utkarsh Tripathi Digital.
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-flex">
+      <span><strong>Utkarsh Tripathi Digital</strong></span>
+      <span>Created by Utkarsh Tripathi</span>
+    </div>
+  </footer>
+  <script src="nav.js"></script>
+  <script src="validation.js"></script>
+</body>
+</html>

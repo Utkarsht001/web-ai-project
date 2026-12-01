@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud AI Platform — Deployed &amp; Built by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #f8fafc; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+    nav, footer { background: #0f172a; color: #f8fafc; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    main { flex: 1; width: min(1060px, 92%); margin: 1.8rem auto; display: grid; gap: 1.4rem; }
+    .hero { background: linear-gradient(135deg, #0284c7, #1d4ed8); color: #fff; border-radius: 18px; padding: 2.2rem; }
+    .pill { display: inline-block; background: rgba(255,255,255,0.18); padding: 0.3rem 0.85rem; border-radius: 999px; font-weight: 700; font-size: 0.84rem; margin-bottom: 0.75rem; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.35rem; }
+    textarea { width: 100%; padding: 0.7rem; border-radius: 10px; border: 1px solid #cbd5e1; margin-bottom: 0.75rem; font-family: inherit; }
+    button { background: #0284c7; color: #fff; border: none; border-radius: 10px; padding: 0.65rem 1.2rem; font-weight: 700; cursor: pointer; }
+    .status-row { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid #f1f5f9; font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+  <nav>
+    <strong>CloudAI Deployment App</strong>
+    <a href="../index.html" style="color:#7dd3fc;text-decoration:none;font-weight:600;">← All Apps</a>
+  </nav>
+
+  <main>
+    <section class="hero">
+      <div class="pill">Deployed &amp; Built by Utkarsh Tripathi</div>
+      <h1 style="margin:0 0 0.5rem;">Production-Ready Cloud AI Application</h1>
+      <p style="margin:0;max-width:680px;opacity:0.95;">Configured for GitHub version control, Render web services, and Vercel deployments with `/api/health` telemetry and secure environment variables (`PORT`, `MONGO_URI`, `API_KEY`).</p>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.8rem;">
+          <h2 style="margin:0;">Live `/api/health` Probe</h2>
+          <button type="button" id="refreshHealthBtn" style="padding:0.4rem 0.8rem;">Refresh</button>
+        </div>
+        <div id="healthDetails">Checking health endpoint...</div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-top:0;">Cloud AI Assistant</h2>
+        <form id="cloudAiForm">
+          <textarea id="cloudPrompt" rows="3" required placeholder="Generate a checklist for deploying Express + MongoDB to Render..."></textarea>
+          <button type="submit">Run AI Inference</button>
+        </form>
+        <div id="cloudOutput" style="margin-top:1rem;line-height:1.55;"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span><strong>Deployed &amp; Built by Utkarsh Tripathi</strong></span>
+    <span>Vercel · Render · GitHub Ready</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script src="../shared/markdown.js"></script>
+  <script>
+    async function loadHealth() {
+      const box = document.getElementById('healthDetails');
+      try {
+        const h = await utFetch('/api/health');
+        box.innerHTML = `
+          <div class="status-row"><span>Service Status</span><strong style="color:#15803d;">${h.status.toUpperCase()}</strong></div>
+          <div class="status-row"><span>Environment</span><strong>${h.environment}</strong></div>
+          <div class="status-row"><span>Database Mode</span><strong>${h.database.mode}</strong></div>
+          <div class="status-row"><span>Gemini API Key</span><strong>${h.aiConfigured.gemini ? 'Configured' : 'Demo Fallback'}</strong></div>
+          <div class="status-row"><span>Process Uptime</span><strong>${h.uptimeSeconds}s</strong></div>
+          <div class="status-row"><span>Heap Used</span><strong>${h.memoryMb.heapUsed} MB</strong></div>`;
+      } catch (err) {
+        box.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+      }
+    }
+
+    document.getElementById('cloudAiForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = document.getElementById('cloudOutput');
+      out.textContent = 'Running cloud inference...';
+      try {
+        const res = await utFetch('/api/ai/text', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: document.getElementById('cloudPrompt').value.trim(), tone: 'Technical', length: 'Medium' })
+        });
+        out.innerHTML = renderSimpleMarkdown(res.data.text);
+      } catch (err) {
+        out.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+      }
+    });
+
+    document.getElementById('refreshHealthBtn').onclick = loadHealth;
+    loadHealth();
+  </script>
+</body>
+</html>

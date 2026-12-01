@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Management System — Developed by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #1e3a8a; color: #fff; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    main { flex: 1; width: min(1180px, 92%); margin: 1.5rem auto; }
+    .layout { display: grid; grid-template-columns: 330px 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 880px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.65rem; }
+    input, select { width: 100%; margin-top: 0.25rem; padding: 0.55rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 600; }
+    .btn-primary { background: #1d4ed8; color: #fff; width: 100%; }
+    .btn-edit { background: #e0f2fe; color: #0369a1; }
+    .btn-del { background: #fee2e2; color: #b91c1c; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.7rem 0.5rem; border-bottom: 1px solid #e2e8f0; font-size: 0.9rem; }
+    .search-row { display: flex; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .search-row input { flex: 1; margin: 0; }
+    .search-row select { width: auto; margin: 0; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+    .modal-backdrop[hidden] { display: none; }
+    .modal-box { background: #fff; border-radius: 14px; padding: 1.5rem; width: min(420px, 90%); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong style="font-size:1.1rem;">Student Management System — Developed by Utkarsh Tripathi</strong>
+    </div>
+    <a href="../index.html" style="color:#bfdbfe;text-decoration:none;font-weight:600;">← All Apps</a>
+  </header>
+
+  <main>
+    <div class="layout">
+      <section class="card">
+        <h2 id="formTitle" style="margin-top:0;">Add Student Record</h2>
+        <form id="studentForm">
+          <input type="hidden" id="editStudentId" />
+          <label>Full Name *<input id="sName" required placeholder="Aarav Sharma" /></label>
+          <label>Roll No *<input id="sRoll" required placeholder="CS2026-105" /></label>
+          <label>Course *
+            <select id="sCourse">
+              <option value="B.Tech Computer Science">B.Tech Computer Science</option>
+              <option value="B.Tech AI & Data Science">B.Tech AI &amp; Data Science</option>
+              <option value="BCA Cloud Engineering">BCA Cloud Engineering</option>
+              <option value="MCA Software Systems">MCA Software Systems</option>
+            </select>
+          </label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+            <label>Attendance (%) *<input id="sAttendance" type="number" min="0" max="100" required value="90" /></label>
+            <label>Grades *<input id="sGrades" required placeholder="A+" value="A" /></label>
+          </div>
+          <label>Email<input id="sEmail" type="email" placeholder="student@campus.edu" /></label>
+          <button type="submit" class="btn-primary" id="saveStudentBtn">Add Student</button>
+          <button type="button" id="cancelStudentEdit" style="width:100%;margin-top:0.5rem;background:#e2e8f0;" hidden>Cancel Edit</button>
+        </form>
+        <p id="studentMsg" style="font-size:0.85rem;"></p>
+      </section>
+
+      <section class="card">
+        <div class="search-row">
+          <input type="search" id="searchStudent" placeholder="Search by name, roll no, or course..." />
+          <select id="courseFilter">
+            <option value="All">All Courses</option>
+            <option value="B.Tech Computer Science">B.Tech Computer Science</option>
+            <option value="B.Tech AI & Data Science">B.Tech AI &amp; Data Science</option>
+            <option value="BCA Cloud Engineering">BCA Cloud Engineering</option>
+            <option value="MCA Software Systems">MCA Software Systems</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Roll No</th>
+                <th>Name</th>
+                <th>Course</th>
+                <th>Attendance</th>
+                <th>Grades</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="studentsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="deleteModal" class="modal-backdrop" hidden>
+    <div class="modal-box">
+      <h3 style="margin-top:0;">Confirm Student Deletion</h3>
+      <p id="deletePromptText"></p>
+      <div style="display:flex;justify-content:flex-end;gap:0.6rem;margin-top:1rem;">
+        <button type="button" id="cancelDeleteBtn" style="background:#e2e8f0;">Cancel</button>
+        <button type="button" id="confirmDeleteBtn" class="btn-del">Delete Record</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span><strong>Student Management System — Developed by Utkarsh Tripathi</strong></span>
+    <span>MongoDB · Express.js · Responsive Academic Dashboard</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script>
+    let pendingDeleteId = null;
+    const modal = document.getElementById('deleteModal');
+
+    async function loadStudents() {
+      const params = new URLSearchParams();
+      const q = document.getElementById('searchStudent').value.trim();
+      const c = document.getElementById('courseFilter').value;
+      if (q) params.set('search', q);
+      if (c !== 'All') params.set('course', c);
+
+      const res = await utFetch(`/api/students?${params.toString()}`);
+      const tbody = document.getElementById('studentsBody');
+      tbody.replaceChildren();
+
+      (res.data || []).forEach((s) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${s.rollNo}</strong></td>
+          <td>${s.name}</td>
+          <td>${s.course}</td>
+          <td>${s.attendance}%</td>
+          <td><strong>${s.grades}</strong></td>
+          <td style="display:flex;gap:0.4rem;">
+            <button class="btn-edit" type="button">Edit</button>
+            <button class="btn-del" type="button">Delete</button>
+          </td>`;
+        tr.querySelector('.btn-edit').onclick = () => startEdit(s);
+        tr.querySelector('.btn-del').onclick = () => {
+          pendingDeleteId = s._id;
+          document.getElementById('deletePromptText').textContent = `Are you sure you want to delete ${s.name} (${s.rollNo})?`;
+          modal.hidden = false;
+        };
+        tbody.appendChild(tr);
+      });
+    }
+
+    function startEdit(s) {
+      document.getElementById('editStudentId').value = s._id;
+      document.getElementById('sName').value = s.name;
+      document.getElementById('sRoll').value = s.rollNo;
+      document.getElementById('sCourse').value = s.course;
+      document.getElementById('sAttendance').value = s.attendance;
+      document.getElementById('sGrades').value = s.grades;
+      document.getElementById('sEmail').value = s.email || '';
+      document.getElementById('formTitle').textContent = 'Update Academic Details';
+      document.getElementById('saveStudentBtn').textContent = 'Update Student';
+      document.getElementById('cancelStudentEdit').hidden = false;
+    }
+
+    function resetForm() {
+      document.getElementById('studentForm').reset();
+      document.getElementById('editStudentId').value = '';
+      document.getElementById('formTitle').textContent = 'Add Student Record';
+      document.getElementById('saveStudentBtn').textContent = 'Add Student';
+      document.getElementById('cancelStudentEdit').hidden = true;
+    }
+
+    document.getElementById('studentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editStudentId').value;
+      const msg = document.getElementById('studentMsg');
+      const payload = {
+        name: document.getElementById('sName').value.trim(),
+        rollNo: document.getElementById('sRoll').value.trim(),
+        course: document.getElementById('sCourse').value,
+        attendance: Number(document.getElementById('sAttendance').value),
+        grades: document.getElementById('sGrades').value.trim(),
+        email: document.getElementById('sEmail').value.trim()
+      };
+      try {
+        await utFetch(id ? `/api/students/${id}` : '/api/students', {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        msg.style.color = '#15803d';
+        msg.textContent = id ? 'Academic details updated!' : 'Student added!';
+        resetForm();
+        loadStudents();
+      } catch (err) {
+        msg.style.color = '#dc2626';
+        msg.textContent = err.message;
+      }
+    });
+
+    document.getElementById('cancelStudentEdit').onclick = resetForm;
+    document.getElementById('cancelDeleteBtn').onclick = () => {
+      pendingDeleteId = null;
+      modal.hidden = true;
+    };
+    document.getElementById('confirmDeleteBtn').onclick = async () => {
+      if (!pendingDeleteId) return;
+      await utFetch(`/api/students/${pendingDeleteId}`, { method: 'DELETE' });
+      pendingDeleteId = null;
+      modal.hidden = true;
+      loadStudents();
+    };
+    document.getElementById('searchStudent').addEventListener('input', loadStudents);
+    document.getElementById('courseFilter').addEventListener('change', loadStudents);
+
+    loadStudents();
+  </script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VisionAI Studio by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #090d16; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #111827; border-bottom: 1px solid #1f2937; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    footer { border-bottom: none; border-top: 1px solid #1f2937; color: #94a3b8; font-size: 0.9rem; }
+    main { flex: 1; width: min(1100px, 92%); margin: 1.8rem auto; display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    .card { background: #131b2e; border: 1px solid #26324d; border-radius: 16px; padding: 1.35rem; }
+    input, textarea { width: 100%; padding: 0.65rem; border-radius: 10px; border: 1px solid #334155; background: #090d16; color: #fff; margin-bottom: 0.8rem; }
+    button, .btn-dl { display: inline-block; cursor: pointer; border: none; border-radius: 10px; padding: 0.65rem 1.1rem; font-weight: 600; text-decoration: none; }
+    .btn-primary { background: #06b6d4; color: #082f49; }
+    .btn-dl { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; margin-top: 0.75rem; }
+    .preview-box { margin-top: 1rem; border: 1px dashed #334155; border-radius: 12px; min-height: 240px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #090d16; padding: 0.5rem; }
+    .preview-box img { max-width: 100%; max-height: 280px; border-radius: 8px; }
+    .tag { display: inline-block; background: #164e63; color: #a5f3fc; padding: 0.22rem 0.6rem; border-radius: 999px; font-size: 0.8rem; margin: 0.25rem 0.25rem 0 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>VisionAI Studio by Utkarsh Tripathi</strong>
+    <a href="../index.html" style="color:#67e8f9;text-decoration:none;font-weight:600;">← All Apps</a>
+  </header>
+
+  <main>
+    <!-- Mode 1: Text-to-Image -->
+    <section class="card">
+      <h2 style="margin-top:0;">Mode 1: Text-to-Image Generator</h2>
+      <form id="imgGenForm">
+        <textarea id="imgPrompt" rows="3" required placeholder="A serene futuristic solar university campus at golden hour..."></textarea>
+        <button type="submit" class="btn-primary">Generate Image</button>
+      </form>
+      <div id="imgPreviewBox" class="preview-box">
+        <span style="color:#64748b;">Generated image preview will appear here</span>
+      </div>
+      <div id="imgStatusNote" style="margin-top:0.55rem;font-size:0.82rem;color:#94a3b8;"></div>
+      <a id="downloadImgBtn" class="btn-dl" hidden download="visionai-utkarsh-tripathi.svg">⬇ Download Artwork</a>
+    </section>
+
+    <!-- Mode 2: Image Captioning -->
+    <section class="card">
+      <h2 style="margin-top:0;">Mode 2: Image Uploader &amp; Captioning</h2>
+      <form id="captionForm">
+        <input type="file" id="imageFile" accept="image/*" required />
+        <button type="submit" class="btn-primary">Analyze &amp; Generate Caption</button>
+      </form>
+      <div id="uploadPreviewBox" class="preview-box">
+        <span style="color:#64748b;">Upload an image to preview &amp; caption</span>
+      </div>
+      <div id="captionResult" style="margin-top:0.9rem;"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>VisionAI Studio by Utkarsh Tripathi</strong></span>
+    <span>Text-to-Image &amp; Multimodal Vision Captioning</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script>
+    document.getElementById('imgGenForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const box = document.getElementById('imgPreviewBox');
+      const note = document.getElementById('imgStatusNote');
+      const dl = document.getElementById('downloadImgBtn');
+      box.textContent = 'Generating artwork...';
+      note.textContent = '';
+      dl.hidden = true;
+      try {
+        const res = await utFetch('/api/vision/generate-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: document.getElementById('imgPrompt').value.trim() })
+        });
+        box.innerHTML = `<img src="${res.data.imageUrl}" alt="Generated artwork" />`;
+        note.textContent = `Provider: ${res.data.provider}${res.data.model ? ` (${res.data.model})` : ''}${res.data.notice ? ` · ${res.data.notice}` : ''}`;
+        dl.href = res.data.imageUrl;
+        dl.download = res.data.imageUrl.includes('svg') ? 'visionai-utkarsh.svg' : 'visionai-utkarsh.png';
+        dl.hidden = false;
+      } catch (err) {
+        box.innerHTML = `<span style="color:#f87171;">${err.message}</span>`;
+      }
+    });
+
+    const fileInput = document.getElementById('imageFile');
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('uploadPreviewBox').innerHTML = `<img src="${reader.result}" alt="Uploaded preview" />`;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('captionForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = fileInput.files[0];
+      if (!file) return;
+      const resBox = document.getElementById('captionResult');
+      resBox.textContent = 'Analyzing image...';
+      const fd = new FormData();
+      fd.append('image', file);
+      try {
+        const res = await fetch(`${window.UT_API_BASE}/api/vision/caption`, { method: 'POST', body: fd });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Captioning failed');
+        const tagsHtml = (json.data.hashtags || []).map((t) => `<span class="tag">${t}</span>`).join('');
+        resBox.innerHTML = `<p style="margin:0 0 0.5rem;">${json.data.caption}</p><div>${tagsHtml}</div>`;
+      } catch (err) {
+        resBox.innerHTML = `<span style="color:#f87171;">${err.message}</span>`;
+      }
+    });
+  </script>
+</body>
+</html>

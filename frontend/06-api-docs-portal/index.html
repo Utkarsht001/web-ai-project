@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RESTful Book Catalog API &amp; Docs — Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #f8fafc; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #1e293b; color: #f8fafc; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    main { flex: 1; width: min(1140px, 92%); margin: 1.5rem auto; }
+    .banner { background: linear-gradient(135deg, #1d4ed8, #4338ca); color: #fff; border-radius: 16px; padding: 1.6rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.35rem; }
+    .btn { display: inline-block; padding: 0.6rem 1.1rem; border-radius: 8px; text-decoration: none; font-weight: 600; border: none; cursor: pointer; }
+    .btn-white { background: #fff; color: #1e3a8a; }
+    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 1.2rem; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.7rem; }
+    input { width: 100%; margin-top: 0.25rem; padding: 0.55rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .book-row { border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.9rem; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>RESTful Catalog API — Built by Utkarsh Tripathi</strong>
+    <a href="../index.html" style="color:#93c5fd;text-decoration:none;">← All Apps</a>
+  </header>
+
+  <main>
+    <div class="banner">
+      <div>
+        <h1 style="margin:0 0 0.35rem;">Book &amp; Product Catalog REST API</h1>
+        <p style="margin:0;opacity:0.9;">Full GET, POST, PUT, PATCH, DELETE endpoints with OpenAPI/Swagger UI &amp; Postman collection.</p>
+      </div>
+      <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+        <a id="swaggerLink" href="/api-docs" target="_blank" class="btn btn-white">Open Swagger /api-docs</a>
+        <a id="postmanLink" href="/postman_collection.json" download="utkarsh_tripathi_postman_collection.json" class="btn btn-dark">Download Postman JSON</a>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2 style="margin-top:0;">POST /api/books</h2>
+        <form id="bookForm">
+          <label>Book Title *<input id="bTitle" required placeholder="API Engineering Handbook" /></label>
+          <label>Author *<input id="bAuthor" required placeholder="Utkarsh Tripathi" /></label>
+          <label>Category<input id="bCategory" value="Technology" /></label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+            <label>Price ($)<input id="bPrice" type="number" step="0.01" min="0" required value="29.99" /></label>
+            <label>Stock<input id="bStock" type="number" min="0" value="12" /></label>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Create Book (POST)</button>
+        </form>
+        <p id="apiStatus" style="font-size:0.85rem;"></p>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+          <h2 style="margin:0;">Catalog Items (GET / PATCH / DELETE)</h2>
+          <button id="refreshBooks" class="btn btn-dark" style="padding:0.45rem 0.85rem;">Refresh</button>
+        </div>
+        <div id="booksList"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>API Title &amp; Author Metadata: <strong>Utkarsh Tripathi</strong></span>
+    <span>OpenAPI 3.0 · Express Validator · Swagger UI</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script>
+    document.getElementById('swaggerLink').href = `${window.UT_API_BASE}/api-docs`;
+    document.getElementById('postmanLink').href = `${window.UT_API_BASE}/postman_collection.json`;
+
+    async function loadBooks() {
+      const box = document.getElementById('booksList');
+      try {
+        const res = await utFetch('/api/books');
+        box.replaceChildren();
+        (res.data || []).forEach((b) => {
+          const row = document.createElement('div');
+          row.className = 'book-row';
+          row.innerHTML = `
+            <div>
+              <strong>${b.title}</strong> <span style="color:#64748b;">by ${b.author}</span>
+              <div style="font-size:0.85rem;color:#475569;">${b.category} · $${Number(b.price).toFixed(2)} · Stock: ${b.stock}</div>
+            </div>
+            <div style="display:flex;gap:0.45rem;">
+              <button class="btn btn-primary" style="padding:0.4rem 0.7rem;" data-patch="${b._id}">PATCH +1 Stock</button>
+              <button class="btn" style="background:#fee2e2;color:#b91c1c;padding:0.4rem 0.7rem;" data-del="${b._id}">DELETE</button>
+            </div>`;
+          row.querySelector('[data-patch]').onclick = async () => {
+            await utFetch(`/api/books/${b._id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ stock: Number(b.stock) + 1 })
+            });
+            loadBooks();
+          };
+          row.querySelector('[data-del]').onclick = async () => {
+            await utFetch(`/api/books/${b._id}`, { method: 'DELETE' });
+            loadBooks();
+          };
+          box.appendChild(row);
+        });
+      } catch (err) {
+        box.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+      }
+    }
+
+    document.getElementById('bookForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const status = document.getElementById('apiStatus');
+      try {
+        await utFetch('/api/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: document.getElementById('bTitle').value,
+            author: document.getElementById('bAuthor').value,
+            category: document.getElementById('bCategory').value,
+            price: Number(document.getElementById('bPrice').value),
+            stock: Number(document.getElementById('bStock').value)
+          })
+        });
+        status.style.color = '#15803d';
+        status.textContent = '201 Created successfully!';
+        e.target.reset();
+        loadBooks();
+      } catch (err) {
+        status.style.color = '#dc2626';
+        status.textContent = err.message;
+      }
+    });
+
+    document.getElementById('refreshBooks').onclick = loadBooks;
+    loadBooks();
+  </script>
+</body>
+</html>

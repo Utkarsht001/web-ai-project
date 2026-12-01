@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security &amp; Testing Suite — Engineered &amp; Audited by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #090d14; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #111827; border-bottom: 1px solid #1f2937; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    footer { border-bottom: none; border-top: 1px solid #1f2937; color: #94a3b8; font-size: 0.9rem; }
+    main { flex: 1; width: min(1140px, 92%); margin: 1.8rem auto; display: grid; gap: 1.25rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 1.25rem; }
+    .badge-ok { display: inline-block; background: #064e3b; color: #6ee7b7; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    input { width: 100%; padding: 0.65rem; border-radius: 8px; border: 1px solid #374151; background: #090d14; color: #fff; margin-bottom: 0.75rem; }
+    button { background: #10b981; color: #052e16; border: none; border-radius: 8px; padding: 0.6rem 1.1rem; font-weight: 700; cursor: pointer; }
+    pre { background: #090d14; border: 1px solid #1f2937; border-radius: 10px; padding: 0.9rem; overflow-x: auto; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Engineered &amp; Audited by Utkarsh Tripathi</strong>
+    <a href="../index.html" style="color:#6ee7b7;text-decoration:none;font-weight:600;">← All Apps</a>
+  </header>
+
+  <main>
+    <div class="card">
+      <h1 style="margin:0 0 0.35rem;">Testing, Debugging, Performance &amp; Security Dashboard</h1>
+      <p style="margin:0;color:#94a3b8;">Monitors Helmet.js security headers, CORS, Express rate-limiting, XSS/NoSQL input sanitization, `/api/health`, and Jest + Supertest coverage.</p>
+    </div>
+
+    <section class="cards" id="controlsGrid"></section>
+
+    <section class="cards">
+      <div class="card">
+        <h3 style="margin-top:0;">System Health Telemetry</h3>
+        <pre id="healthJson">Loading /api/health...</pre>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Jest + Supertest Coverage</h3>
+        <pre id="coverageJson">Loading /api/security-status...</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top:0;">Live XSS &amp; NoSQL Sanitization Verification</h3>
+      <p style="color:#94a3b8;">Send a simulated malicious payload to <code>POST /api/crud/items</code> and inspect the sanitized response returned by middleware.</p>
+      <form id="sanitizeTestForm">
+        <input id="maliciousTitle" value='Audit Test &lt;script&gt;alert("xss")&lt;/script&gt;' />
+        <button type="submit">Test Sanitizer Against Live API</button>
+      </form>
+      <pre id="sanitizeOutput" style="margin-top:0.8rem;">Click above to test live sanitization...</pre>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>Engineered &amp; Audited by Utkarsh Tripathi</strong></span>
+    <span>Helmet · Rate Limit · CORS · XSS/NoSQL Sanitizer · Jest + Supertest</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script>
+    async function loadDashboard() {
+      try {
+        const [health, sec] = await Promise.all([
+          utFetch('/api/health'),
+          utFetch('/api/security-status')
+        ]);
+
+        const controls = sec.controls || {};
+        const grid = document.getElementById('controlsGrid');
+        grid.innerHTML = [
+          ['Helmet.js Headers', controls.helmetHeaders ? 'Active' : 'Off'],
+          ['Rate Limiter', controls.rateLimiting || 'Active'],
+          ['XSS & NoSQL Filter', controls.xssSanitization && controls.noSqlInjectionFilter ? 'Active' : 'Off'],
+          ['CORS & JWT Auth', controls.corsConfigured && controls.jwtAuth ? 'Enforced' : 'Off']
+        ]
+          .map(
+            ([label, state]) =>
+              `<div class="card"><div style="color:#94a3b8;font-size:0.85rem;">${label}</div><div style="margin-top:0.4rem;"><span class="badge-ok">${state}</span></div></div>`
+          )
+          .join('');
+
+        document.getElementById('healthJson').textContent = JSON.stringify(health, null, 2);
+        document.getElementById('coverageJson').textContent = sec.coverage
+          ? JSON.stringify(sec.coverage, null, 2)
+          : 'Run `npm test` in backend/ to generate coverage-summary.json.';
+      } catch (err) {
+        document.getElementById('healthJson').textContent = err.message;
+      }
+    }
+
+    document.getElementById('sanitizeTestForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawTitle = document.getElementById('maliciousTitle').value;
+      const res = await utFetch('/api/crud/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: rawTitle,
+          $where: 'this.password.length > 0',
+          category: 'Note'
+        })
+      });
+      document.getElementById('sanitizeOutput').textContent = JSON.stringify(res.data, null, 2);
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>

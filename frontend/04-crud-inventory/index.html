@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Utkarsh Tripathi — CRUD App</title>
+  <style>
+    :root { --bg: #f1f5f9; --card: #fff; --ink: #0f172a; --muted: #64748b; --primary: #0f766e; --border: #e2e8f0; --danger: #dc2626; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
+    nav.topbar { background: #0f172a; color: #fff; padding: 0.9rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    nav.topbar a { color: #99f6e4; text-decoration: none; font-weight: 600; }
+    main { flex: 1; width: min(1150px, 92%); margin: 1.5rem auto; display: grid; grid-template-columns: 350px 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.75rem; }
+    input, select, textarea { width: 100%; margin-top: 0.3rem; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 0.55rem 0.95rem; font-weight: 600; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-secondary { background: #e2e8f0; color: var(--ink); }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+    .toolbar { display: flex; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .toolbar input { flex: 1; margin: 0; }
+    .toolbar select { width: auto; margin: 0; }
+    .item-grid { display: grid; gap: 0.8rem; }
+    .item-card { border: 1px solid var(--border); border-radius: 12px; padding: 1rem; display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+    .badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600; background: #ccfbf1; color: #115e59; margin-right: 0.35rem; }
+    .actions { display: flex; gap: 0.45rem; }
+    footer { background: #0f172a; color: #cbd5e1; padding: 1rem 4%; display: flex; justify-content: space-between; flex-wrap: wrap; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <nav class="topbar">
+    <strong>Utkarsh Tripathi — CRUD App</strong>
+    <div style="display:flex;gap:1rem;align-items:center;">
+      <span id="dbModeBadge" style="font-size:0.82rem;color:#cbd5e1;">Connecting...</span>
+      <a href="../index.html">← All Apps</a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="card">
+      <h2 id="formHeading" style="margin-top:0;">Add Inventory / Note</h2>
+      <form id="crudForm">
+        <input type="hidden" id="editId" />
+        <label>Title *
+          <input type="text" id="title" required placeholder="e.g., Dell Monitor or Study Note" />
+        </label>
+        <label>Category
+          <select id="category">
+            <option value="Inventory">Inventory</option>
+            <option value="Note">Note</option>
+            <option value="Hardware">Hardware</option>
+            <option value="Software">Software</option>
+            <option value="Supplies">Supplies</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+          <label>Quantity
+            <input type="number" id="quantity" min="0" value="1" />
+          </label>
+          <label>Status
+            <select id="status">
+              <option value="Available">Available</option>
+              <option value="Low Stock">Low Stock</option>
+              <option value="Active">Active</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </label>
+        </div>
+        <label>Description / Notes
+          <textarea id="description" rows="3" placeholder="Details..."></textarea>
+        </label>
+        <button type="submit" class="btn-primary" id="submitBtn">Save Item</button>
+        <button type="button" class="btn-secondary" id="cancelEditBtn" style="width:100%;margin-top:0.5rem;" hidden>Cancel Edit</button>
+      </form>
+      <p id="formFeedback" style="font-size:0.85rem;margin-bottom:0;"></p>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <input type="search" id="searchBox" placeholder="Search items or notes..." />
+        <select id="filterCategory">
+          <option value="All">All Categories</option>
+          <option value="Inventory">Inventory</option>
+          <option value="Note">Note</option>
+          <option value="Hardware">Hardware</option>
+          <option value="Software">Software</option>
+          <option value="Supplies">Supplies</option>
+        </select>
+      </div>
+      <div id="itemsList" class="item-grid"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>Utkarsh Tripathi — CRUD App</strong></span>
+    <span>Node.js · Express · MongoDB / Mongoose Persistence</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script>
+    const els = {
+      form: document.getElementById('crudForm'),
+      editId: document.getElementById('editId'),
+      title: document.getElementById('title'),
+      category: document.getElementById('category'),
+      quantity: document.getElementById('quantity'),
+      status: document.getElementById('status'),
+      description: document.getElementById('description'),
+      heading: document.getElementById('formHeading'),
+      submitBtn: document.getElementById('submitBtn'),
+      cancelEditBtn: document.getElementById('cancelEditBtn'),
+      feedback: document.getElementById('formFeedback'),
+      itemsList: document.getElementById('itemsList'),
+      searchBox: document.getElementById('searchBox'),
+      filterCategory: document.getElementById('filterCategory'),
+      dbModeBadge: document.getElementById('dbModeBadge')
+    };
+
+    async function loadHealth() {
+      try {
+        const res = await utFetch('/api/health');
+        els.dbModeBadge.textContent = `Store: ${res.database.mode}`;
+      } catch {
+        els.dbModeBadge.textContent = 'Backend offline';
+      }
+    }
+
+    async function loadItems() {
+      const params = new URLSearchParams();
+      if (els.searchBox.value.trim()) params.set('search', els.searchBox.value.trim());
+      if (els.filterCategory.value !== 'All') params.set('category', els.filterCategory.value);
+
+      try {
+        const res = await utFetch(`/api/crud/items?${params.toString()}`);
+        renderItems(res.data || []);
+      } catch (err) {
+        els.itemsList.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+      }
+    }
+
+    function renderItems(items) {
+      els.itemsList.replaceChildren();
+      if (!items.length) {
+        els.itemsList.innerHTML = '<p style="color:#64748b;">No records found.</p>';
+        return;
+      }
+      items.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = 'item-card';
+
+        const info = document.createElement('div');
+        const h3 = document.createElement('h3');
+        h3.style.margin = '0 0 0.35rem';
+        h3.textContent = item.title;
+
+        const badges = document.createElement('div');
+        badges.innerHTML = `<span class="badge">${item.category}</span><span class="badge">${item.status}</span><span class="badge">Qty: ${item.quantity}</span>`;
+
+        const desc = document.createElement('p');
+        desc.style.margin = '0.45rem 0 0';
+        desc.style.color = '#475569';
+        desc.textContent = item.description || 'No description';
+
+        info.append(h3, badges, desc);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const editBtn = document.createElement('button');
+        editBtn.className = 'btn-secondary';
+        editBtn.textContent = 'Edit';
+        editBtn.onclick = () => startEdit(item);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-danger';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = () => deleteItem(item._id);
+
+        actions.append(editBtn, delBtn);
+        card.append(info, actions);
+        els.itemsList.appendChild(card);
+      });
+    }
+
+    function startEdit(item) {
+      els.editId.value = item._id;
+      els.title.value = item.title;
+      els.category.value = item.category;
+      els.quantity.value = item.quantity;
+      els.status.value = item.status;
+      els.description.value = item.description || '';
+      els.heading.textContent = 'Edit Item';
+      els.submitBtn.textContent = 'Update Item';
+      els.cancelEditBtn.hidden = false;
+    }
+
+    function resetForm() {
+      els.form.reset();
+      els.editId.value = '';
+      els.heading.textContent = 'Add Inventory / Note';
+      els.submitBtn.textContent = 'Save Item';
+      els.cancelEditBtn.hidden = true;
+    }
+
+    async function deleteItem(id) {
+      if (!confirm('Delete this record?')) return;
+      try {
+        await utFetch(`/api/crud/items/${id}`, { method: 'DELETE' });
+        loadItems();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    els.form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        title: els.title.value.trim(),
+        category: els.category.value,
+        quantity: Number(els.quantity.value || 0),
+        status: els.status.value,
+        description: els.description.value.trim()
+      };
+      try {
+        if (els.editId.value) {
+          await utFetch(`/api/crud/items/${els.editId.value}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          els.feedback.textContent = 'Item updated successfully!';
+        } else {
+          await utFetch('/api/crud/items', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          els.feedback.textContent = 'Item created successfully!';
+        }
+        els.feedback.style.color = '#15803d';
+        resetForm();
+        loadItems();
+      } catch (err) {
+        els.feedback.textContent = err.message;
+        els.feedback.style.color = '#dc2626';
+      }
+    });
+
+    els.cancelEditBtn.addEventListener('click', resetForm);
+    els.searchBox.addEventListener('input', loadItems);
+    els.filterCategory.addEventListener('change', loadItems);
+
+    loadHealth();
+    loadItems();
+  </script>
+</body>
+</html>

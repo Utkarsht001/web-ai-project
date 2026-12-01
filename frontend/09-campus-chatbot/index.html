@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus Assistant — Built by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #f8fafc; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #1e293b; color: #f8fafc; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    main { flex: 1; width: min(980px, 92%); margin: 1.5rem auto; display: grid; gap: 1rem; }
+    .chips { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .chip { background: #e0e7ff; color: #3730a3; border: none; border-radius: 999px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+    .chat-shell { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; display: flex; flex-direction: column; height: 520px; overflow: hidden; box-shadow: 0 8px 24px rgba(15,23,42,0.06); }
+    .chat-header { background: #312e81; color: #fff; padding: 0.9rem 1.2rem; display: flex; justify-content: space-between; align-items: center; }
+    .messages { flex: 1; padding: 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; background: #f8fafc; }
+    .msg { max-width: 78%; padding: 0.75rem 1rem; border-radius: 14px; line-height: 1.5; font-size: 0.94rem; }
+    .msg.user { align-self: flex-end; background: #4f46e5; color: #fff; border-bottom-right-radius: 4px; }
+    .msg.bot { align-self: flex-start; background: #fff; border: 1px solid #e2e8f0; border-bottom-left-radius: 4px; }
+    .chat-input { display: flex; gap: 0.6rem; padding: 0.85rem; border-top: 1px solid #e2e8f0; background: #fff; }
+    .chat-input input { flex: 1; padding: 0.65rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 10px; }
+    .chat-input button { background: #4f46e5; color: #fff; border: none; border-radius: 10px; padding: 0.65rem 1.2rem; font-weight: 600; cursor: pointer; }
+    /* Floating Widget */
+    .floating-toggle { position: fixed; right: 24px; bottom: 24px; background: #4f46e5; color: #fff; border: none; border-radius: 999px; padding: 0.85rem 1.2rem; font-weight: 700; box-shadow: 0 10px 25px rgba(79,70,229,0.35); cursor: pointer; z-index: 40; }
+    .floating-widget { position: fixed; right: 24px; bottom: 84px; width: min(370px, 92vw); height: 450px; background: #fff; border: 1px solid #cbd5e1; border-radius: 16px; box-shadow: 0 18px 40px rgba(15,23,42,0.2); display: flex; flex-direction: column; overflow: hidden; z-index: 40; }
+    .floating-widget[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>University Helpdesk Portal</strong>
+    <a href="../index.html" style="color:#c7d2fe;text-decoration:none;">← All Apps</a>
+  </header>
+
+  <main>
+    <div>
+      <h1 style="margin:0 0 0.35rem;">Full-Page &amp; Floating Campus Chatbot</h1>
+      <p style="margin:0;color:#475569;">Ask about Admissions, Courses, Campus Facilities, or Academic Schedules. Session history is preserved automatically.</p>
+    </div>
+
+    <div class="chips">
+      <button class="chip" data-q="What are the admission eligibility requirements?">Admissions</button>
+      <button class="chip" data-q="Which B.Tech and BCA courses are offered?">Courses</button>
+      <button class="chip" data-q="Tell me about campus facilities, library, and hostels">Facilities</button>
+      <button class="chip" data-q="What is the semester exam and class schedule?">Schedules</button>
+    </div>
+
+    <section class="chat-shell">
+      <div class="chat-header">
+        <strong>Campus Assistant — Built by Utkarsh Tripathi</strong>
+        <button id="clearSessionBtn" style="background:rgba(255,255,255,0.18);color:#fff;border:none;border-radius:6px;padding:0.35rem 0.7rem;cursor:pointer;">Reset Session</button>
+      </div>
+      <div id="fullMessages" class="messages"></div>
+      <form id="fullChatForm" class="chat-input">
+        <input id="fullInput" placeholder="Ask Campus Assistant..." required />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Floating Chat Widget -->
+  <button id="floatToggle" class="floating-toggle" type="button">💬 Campus Chat</button>
+  <aside id="floatWidget" class="floating-widget" hidden>
+    <div class="chat-header">
+      <strong style="font-size:0.9rem;">Campus Assistant — Built by Utkarsh Tripathi</strong>
+      <button id="closeFloat" style="background:none;border:none;color:#fff;font-size:1.1rem;cursor:pointer;">×</button>
+    </div>
+    <div id="floatMessages" class="messages"></div>
+    <form id="floatChatForm" class="chat-input">
+      <input id="floatInput" placeholder="Ask a question..." required />
+      <button type="submit">Send</button>
+    </form>
+  </aside>
+
+  <footer>
+    <span><strong>Campus Assistant — Built by Utkarsh Tripathi</strong></span>
+    <span>Gemini API · Session Conversation History</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script src="../shared/markdown.js"></script>
+  <script>
+    const SESSION_KEY = 'ut_campus_chat_history';
+    let history = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null') || [
+      { role: 'assistant', content: 'Hello! I am **Campus Assistant — Built by Utkarsh Tripathi**. Ask me about admissions, courses, campus facilities, or schedules.' }
+    ];
+
+    function renderChats() {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(history));
+      ['fullMessages', 'floatMessages'].forEach((id) => {
+        const container = document.getElementById(id);
+        container.replaceChildren();
+        history.forEach((m) => {
+          const div = document.createElement('div');
+          div.className = `msg ${m.role === 'user' ? 'user' : 'bot'}`;
+          div.innerHTML = m.role === 'user' ? m.content : renderSimpleMarkdown(m.content);
+          container.appendChild(div);
+        });
+        container.scrollTop = container.scrollHeight;
+      });
+    }
+
+    async function sendChat(text) {
+      if (!text.trim()) return;
+      history.push({ role: 'user', content: text.trim() });
+      renderChats();
+      try {
+        const res = await utFetch('/api/chatbot/message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text.trim(), history })
+        });
+        history.push({ role: 'assistant', content: res.data.reply });
+      } catch (err) {
+        history.push({ role: 'assistant', content: `Error: ${err.message}` });
+      }
+      renderChats();
+    }
+
+    document.getElementById('fullChatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('fullInput');
+      sendChat(inp.value);
+      inp.value = '';
+    });
+
+    document.getElementById('floatChatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('floatInput');
+      sendChat(inp.value);
+      inp.value = '';
+    });
+
+    document.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => sendChat(btn.dataset.q));
+    });
+
+    document.getElementById('clearSessionBtn').onclick = () => {
+      history = [history[0]];
+      renderChats();
+    };
+    document.getElementById('floatToggle').onclick = () => {
+      const w = document.getElementById('floatWidget');
+      w.hidden = !w.hidden;
+    };
+    document.getElementById('closeFloat').onclick = () => {
+      document.getElementById('floatWidget').hidden = true;
+    };
+
+    renderChats();
+  </script>
+</body>
+</html>

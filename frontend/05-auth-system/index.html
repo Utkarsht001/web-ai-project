@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auth System by Utkarsh Tripathi</title>
+  <style>
+    :root { --bg: #0b1120; --card: #111827; --border: #1f2937; --ink: #f8fafc; --muted: #94a3b8; --accent: #6366f1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #0f172a; border-bottom: 1px solid var(--border); padding: 0.95rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    footer { border-bottom: none; border-top: 1px solid var(--border); font-size: 0.9rem; color: var(--muted); }
+    main { flex: 1; width: min(980px, 92%); margin: 2rem auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; }
+    .auth-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.8rem; }
+    input, select { width: 100%; margin-top: 0.35rem; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 0.6rem 1rem; font-weight: 600; }
+    .btn-primary { background: var(--accent); color: #fff; width: 100%; }
+    .btn-outline { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .pill { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .pill.admin { background: #4c1d95; color: #ddd6fe; }
+    .pill.user { background: #064e3b; color: #a7f3d0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { text-align: left; padding: 0.65rem; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    .msg { margin-top: 0.65rem; font-size: 0.88rem; }
+    a { color: #a5b4fc; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong id="headerTitle">Auth System by Utkarsh Tripathi</strong>
+    <div style="display:flex;gap:1rem;align-items:center;">
+      <a href="../index.html">← All Apps</a>
+      <button id="logoutBtn" class="btn-outline" hidden>Logout</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Auth View -->
+    <section id="authView">
+      <div class="card" style="margin-bottom:1.25rem;">
+        <h1 style="margin:0 0 0.35rem;">Auth System by Utkarsh Tripathi</h1>
+        <p style="margin:0;color:var(--muted);">Secure JWT + bcryptjs Authentication with Role-Based Access Control (User vs. Admin).</p>
+        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-top:0.9rem;">
+          <button type="button" class="btn-outline" id="demoUserBtn">Fill Demo User</button>
+          <button type="button" class="btn-outline" id="demoAdminBtn">Fill Demo Admin</button>
+        </div>
+      </div>
+
+      <div class="auth-grid">
+        <div class="card">
+          <h2 style="margin-top:0;">Login</h2>
+          <form id="loginForm">
+            <label>Email
+              <input type="email" id="loginEmail" required placeholder="user@utkarshtripathi.dev" />
+            </label>
+            <label>Password
+              <input type="password" id="loginPassword" required placeholder="••••••••" />
+            </label>
+            <button type="submit" class="btn-primary">Sign In</button>
+          </form>
+          <div id="loginMsg" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-top:0;">Register Account</h2>
+          <form id="registerForm">
+            <label>Full Name
+              <input type="text" id="regName" required placeholder="Your Name" />
+            </label>
+            <label>Email
+              <input type="email" id="regEmail" required placeholder="newuser@example.com" />
+            </label>
+            <label>Password (min 6 chars)
+              <input type="password" id="regPassword" required minlength="6" placeholder="StrongPassword1!" />
+            </label>
+            <label>Account Role (for RBAC demo)
+              <select id="regRole">
+                <option value="user">Standard User</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </label>
+            <button type="submit" class="btn-primary">Register</button>
+          </form>
+          <div id="regMsg" class="msg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Protected Dashboard View -->
+    <section id="dashboardView" hidden>
+      <div class="card" style="margin-bottom:1.25rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+          <div>
+            <div style="color:#a5b4fc;font-size:0.85rem;font-weight:700;">Auth System by Utkarsh Tripathi — Protected Dashboard</div>
+            <h1 id="welcomeName" style="margin:0.25rem 0;">Welcome</h1>
+            <p id="userEmail" style="margin:0;color:var(--muted);"></p>
+          </div>
+          <span id="roleBadge" class="pill user">USER</span>
+        </div>
+      </div>
+
+      <div class="card" id="userPanel">
+        <h3 style="margin-top:0;">Protected User Session</h3>
+        <p style="color:var(--muted);">You have passed JWT Bearer verification (`GET /api/auth/me`). Your password hash is stored securely with <code>bcryptjs</code>.</p>
+      </div>
+
+      <div class="card" id="adminPanel" style="margin-top:1.25rem;" hidden>
+        <h3 style="margin-top:0;">Admin RBAC Control Panel (Admin Only)</h3>
+        <p style="color:var(--muted);">Fetched from <code>GET /api/auth/admin/users</code> (protected by <code>authorize('admin')</code>).</p>
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Email</th><th>Role</th></tr>
+          </thead>
+          <tbody id="adminUsersBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>Auth System by Utkarsh Tripathi</strong></span>
+    <span>JWT · bcryptjs · Role-Based Access Control</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script>
+    const TOKEN_KEY = 'ut_auth_token';
+    const authView = document.getElementById('authView');
+    const dashboardView = document.getElementById('dashboardView');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    document.getElementById('demoUserBtn').onclick = () => {
+      document.getElementById('loginEmail').value = 'user@utkarshtripathi.dev';
+      document.getElementById('loginPassword').value = 'User@123';
+    };
+    document.getElementById('demoAdminBtn').onclick = () => {
+      document.getElementById('loginEmail').value = 'admin@utkarshtripathi.dev';
+      document.getElementById('loginPassword').value = 'Admin@123';
+    };
+
+    async function loadDashboard() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        authView.hidden = false;
+        dashboardView.hidden = true;
+        logoutBtn.hidden = true;
+        return;
+      }
+      try {
+        const res = await utFetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const user = res.user;
+        authView.hidden = true;
+        dashboardView.hidden = false;
+        logoutBtn.hidden = false;
+        document.getElementById('welcomeName').textContent = `Welcome, ${user.name}`;
+        document.getElementById('userEmail').textContent = user.email;
+        const badge = document.getElementById('roleBadge');
+        badge.textContent = user.role.toUpperCase();
+        badge.className = `pill ${user.role}`;
+
+        const adminPanel = document.getElementById('adminPanel');
+        if (user.role === 'admin') {
+          adminPanel.hidden = false;
+          const usersRes = await utFetch('/api/auth/admin/users', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          document.getElementById('adminUsersBody').innerHTML = (usersRes.data || [])
+            .map((u) => `<tr><td>${u.name}</td><td>${u.email}</td><td><span class="pill ${u.role}">${u.role}</span></td></tr>`)
+            .join('');
+        } else {
+          adminPanel.hidden = true;
+        }
+      } catch {
+        localStorage.removeItem(TOKEN_KEY);
+        authView.hidden = false;
+        dashboardView.hidden = true;
+        logoutBtn.hidden = true;
+      }
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('loginMsg');
+      try {
+        const data = await utFetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value
+          })
+        });
+        localStorage.setItem(TOKEN_KEY, data.token);
+        msg.textContent = '';
+        loadDashboard();
+      } catch (err) {
+        msg.style.color = '#f87171';
+        msg.textContent = err.message;
+      }
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('regMsg');
+      try {
+        const data = await utFetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('regName').value,
+            email: document.getElementById('regEmail').value,
+            password: document.getElementById('regPassword').value,
+            role: document.getElementById('regRole').value
+          })
+        });
+        localStorage.setItem(TOKEN_KEY, data.token);
+        msg.textContent = '';
+        loadDashboard();
+      } catch (err) {
+        msg.style.color = '#f87171';
+        msg.textContent = err.message;
+      }
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      await utFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      localStorage.removeItem(TOKEN_KEY);
+      loadDashboard();
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register | Utkarsh Tripathi Digital</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="index.html">Utkarsh Tripathi Digital</a>
+      <button id="hamburgerBtn" class="hamburger" aria-expanded="false" aria-label="Toggle menu">☰</button>
+      <nav id="siteNav" class="site-nav">
+        <a href="index.html">Home</a>
+        <a href="about.html">About</a>
+        <a href="services.html">Services</a>
+        <a href="contact.html">Contact</a>
+        <a href="register.html" class="active">Register</a>
+        <a href="../index.html">All Apps</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="form-card">
+      <h1>Client Registration</h1>
+      <p>Real-time validation checks email format, phone number, and password strength.</p>
+      <form id="registerForm" novalidate>
+        <div class="field">
+          <label for="rName">Full Name *</label>
+          <input type="text" id="rName" required placeholder="Enter full name" />
+          <div id="rNameMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="rEmail">Email Address *</label>
+          <input type="email" id="rEmail" required placeholder="you@domain.com" />
+          <div id="rEmailMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="rPhone">Phone Number *</label>
+          <input type="tel" id="rPhone" required placeholder="+1 555 234 5678" />
+          <div id="rPhoneMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="rPassword">Password *</label>
+          <input type="password" id="rPassword" required placeholder="Create a strong password" />
+          <div class="strength-bar"><div id="strengthFill" class="strength-fill"></div></div>
+          <div id="rPasswordMsg" class="feedback"></div>
+        </div>
+        <div class="field">
+          <label for="rConfirm">Confirm Password *</label>
+          <input type="password" id="rConfirm" required placeholder="Repeat password" />
+          <div id="rConfirmMsg" class="feedback"></div>
+        </div>
+        <button type="submit" class="btn">Create Account</button>
+        <div id="regResult" class="alert-ok" hidden>
+          Registration validated successfully! Welcome to Utkarsh Tripathi Digital.
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-flex">
+      <span><strong>Utkarsh Tripathi Digital</strong></span>
+      <span>Created by Utkarsh Tripathi</span>
+    </div>
+  </footer>
+  <script src="nav.js"></script>
+  <script src="validation.js"></script>
+</body>
+</html>

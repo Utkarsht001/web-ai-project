@@ -1,0 +1,127 @@
+{
+  "info": {
+    "name": "Utkarsh Tripathi — Full-Stack Web & AI API Collection",
+    "description": "Complete Postman collection for Book Catalog REST API, CRUD Inventory, Auth & RBAC, Student Management, AI Services, and Health Monitoring. Authored by Utkarsh Tripathi.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "bookId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health & Security",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+        },
+        {
+          "name": "GET Security Status",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/security-status" }
+        }
+      ]
+    },
+    {
+      "name": "Book Catalog REST API (Project 6)",
+      "item": [
+        {
+          "name": "GET All Books",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/books" }
+        },
+        {
+          "name": "POST Create Book",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Full-Stack AI Systems\",\n  \"author\": \"Utkarsh Tripathi\",\n  \"category\": \"Artificial Intelligence\",\n  \"price\": 39.99,\n  \"stock\": 15\n}"
+            },
+            "url": "{{baseUrl}}/api/books"
+          }
+        },
+        {
+          "name": "PUT Replace Book",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Full-Stack AI Systems (2nd Edition)\",\n  \"author\": \"Utkarsh Tripathi\",\n  \"category\": \"Artificial Intelligence\",\n  \"price\": 44.99,\n  \"stock\": 20\n}"
+            },
+            "url": "{{baseUrl}}/api/books/{{bookId}}"
+          }
+        },
+        {
+          "name": "PATCH Update Book Stock",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"stock\": 25\n}" },
+            "url": "{{baseUrl}}/api/books/{{bookId}}"
+          }
+        },
+        {
+          "name": "DELETE Book",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/books/{{bookId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Auth & RBAC (Project 5)",
+      "item": [
+        {
+          "name": "POST Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@utkarshtripathi.dev\",\n  \"password\": \"User@123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "GET Protected Me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Endpoints (Projects 8-14)",
+      "item": [
+        {
+          "name": "POST AI Text Generation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prompt\": \"Explain REST API security best practices\",\n  \"tone\": \"Professional\",\n  \"length\": \"Medium\"\n}"
+            },
+            "url": "{{baseUrl}}/api/ai/text"
+          }
+        },
+        {
+          "name": "POST Campus Chatbot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Tell me about admissions and campus facilities\",\n  \"history\": []\n}"
+            },
+            "url": "{{baseUrl}}/api/chatbot/message"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyMind AI — Capstone Study Companion by Utkarsh Tripathi</title>
+  <style>
+    :root { --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569; --primary: #4f46e5; --border: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
+    nav.navbar, footer { background: #0f172a; color: #f8fafc; padding: 0.95rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    main { flex: 1; width: min(1160px, 92%); margin: 1.5rem auto; display: grid; gap: 1.4rem; }
+    .hero { background: linear-gradient(135deg, #312e81, #4f46e5, #0ea5e9); color: #fff; border-radius: 18px; padding: 2rem; }
+    .grid-2 { display: grid; grid-template-columns: 360px 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 880px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.3rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.7rem; }
+    input, textarea { width: 100%; margin-top: 0.25rem; padding: 0.6rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; }
+    button { cursor: pointer; border: none; border-radius: 9px; padding: 0.6rem 1.05rem; font-weight: 600; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-soft { background: #eef2ff; color: #3730a3; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+    .quiz-q { border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-top: 0.85rem; }
+    .opt-btn { display: block; width: 100%; text-align: left; margin-top: 0.45rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.55rem 0.8rem; border-radius: 8px; }
+    .opt-btn.correct { background: #dcfce7; border-color: #16a34a; color: #14532d; }
+    .opt-btn.wrong { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; }
+    .hist-card { border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem; margin-top: 0.65rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div>
+      <strong>StudyMind AI</strong> · <span style="color:#a5b4fc;">Created by Utkarsh Tripathi</span>
+    </div>
+    <div style="display:flex;gap:0.8rem;align-items:center;">
+      <a href="../index.html" style="color:#cbd5e1;text-decoration:none;">← All Apps</a>
+      <button id="capstoneLogoutBtn" class="btn-soft" hidden>Logout</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Landing Hero -->
+    <section class="hero">
+      <div style="font-size:0.85rem;font-weight:700;opacity:0.9;">CAPSTONE FULL-STACK AI APPLICATION · UTKARSH TRIPATHI</div>
+      <h1 style="margin:0.35rem 0 0.5rem;">AI Study &amp; Productivity Companion</h1>
+      <p style="margin:0;max-width:740px;opacity:0.95;">Convert raw lecture notes into crisp structured summaries and interactive active-recall quizzes powered by Gemini AI, MongoDB persistence, and JWT authentication.</p>
+    </section>
+
+    <!-- Auth Section (shown when logged out) -->
+    <section id="authSection" class="grid-2" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+      <div class="card">
+        <h2 style="margin-top:0;">Sign In</h2>
+        <button type="button" id="quickDemoBtn" class="btn-soft" style="margin-bottom:0.8rem;">Fill Demo Student Credentials</button>
+        <form id="capLoginForm">
+          <label>Email<input type="email" id="capLoginEmail" required placeholder="user@utkarshtripathi.dev" /></label>
+          <label>Password<input type="password" id="capLoginPass" required placeholder="••••••••" /></label>
+          <button type="submit" class="btn-primary" style="width:100%;">Login to Study Workspace</button>
+        </form>
+        <p id="capLoginErr" style="color:#dc2626;font-size:0.85rem;"></p>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0;">Create Student Account</h2>
+        <form id="capRegForm">
+          <label>Name<input type="text" id="capRegName" required placeholder="Your Name" /></label>
+          <label>Email<input type="email" id="capRegEmail" required placeholder="student@university.edu" /></label>
+          <label>Password<input type="password" id="capRegPass" required minlength="6" placeholder="Min 6 characters" /></label>
+          <button type="submit" class="btn-primary" style="width:100%;">Register &amp; Launch</button>
+        </form>
+        <p id="capRegErr" style="color:#dc2626;font-size:0.85rem;"></p>
+      </div>
+    </section>
+
+    <!-- Authenticated Workspace -->
+    <section id="workspaceSection" hidden class="grid-2">
+      <!-- Left: Personal Profile + Saved History -->
+      <aside style="display:grid;gap:1.25rem;">
+        <div class="card">
+          <h2 style="margin-top:0;">Personal Profile</h2>
+          <form id="profileForm">
+            <label>Name<input id="profName" required /></label>
+            <label>Bio<input id="profBio" /></label>
+            <label>Study Goal<input id="profGoal" /></label>
+            <button type="submit" class="btn-soft" style="width:100%;">Update Profile</button>
+          </form>
+          <p id="profMsg" style="font-size:0.82rem;margin-bottom:0;"></p>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-top:0;">Saved Study History</h2>
+          <div id="studyHistoryList"></div>
+        </div>
+      </aside>
+
+      <!-- Right: AI Summarizer & Interactive Quiz -->
+      <section class="card">
+        <h2 style="margin-top:0;">Smart Note Summarizer &amp; Quiz Generator</h2>
+        <form id="studyGenForm">
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:0.75rem;">
+            <label>Topic / Title *<input id="studyTitle" required placeholder="e.g., Operating Systems Deadlocks" /></label>
+            <label>Subject<input id="studySubject" value="Computer Science" /></label>
+          </div>
+          <label>Paste Study Notes *
+            <textarea id="studyNotes" rows="5" required placeholder="Paste at least 20 characters of lecture notes or textbook concepts..."></textarea>
+          </label>
+          <button type="submit" class="btn-primary">Summarize &amp; Generate Quiz</button>
+        </form>
+
+        <div id="activeStudyOutput" style="margin-top:1.25rem;"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>StudyMind AI — Capstone by Utkarsh Tripathi</strong></span>
+    <span>Node.js · Express · MongoDB · JWT · Gemini API · Vercel &amp; Render Ready</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script src="../shared/markdown.js"></script>
+  <script>
+    const CAP_TOKEN_KEY = 'ut_capstone_jwt';
+
+    document.getElementById('quickDemoBtn').onclick = () => {
+      document.getElementById('capLoginEmail').value = 'user@utkarshtripathi.dev';
+      document.getElementById('capLoginPass').value = 'User@123';
+    };
+
+    function getToken() {
+      return localStorage.getItem(CAP_TOKEN_KEY);
+    }
+
+    function renderStudyPack(item) {
+      const box = document.getElementById('activeStudyOutput');
+      const quizHtml = (item.quiz || [])
+        .map(
+          (q, qIdx) => `
+          <div class="quiz-q" data-ans="${q.answerIndex}">
+            <strong>Q${qIdx + 1}: ${q.question}</strong>
+            <div>
+              ${(q.options || [])
+                .map(
+                  (opt, oIdx) =>
+                    `<button type="button" class="opt-btn" data-q="${qIdx}" data-o="${oIdx}">${opt}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="q-exp" style="font-size:0.84rem;color:#475569;margin-top:0.5rem;" hidden>${q.explanation || ''}</div>
+          </div>`
+        )
+        .join('');
+
+      box.innerHTML = `
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:1rem;">
+          <h3 style="margin-top:0;">${item.title} (${item.subject})</h3>
+          <div>${renderSimpleMarkdown(item.summary)}</div>
+        </div>
+        <h3 style="margin-top:1.25rem;">Interactive Practice Quiz</h3>
+        ${quizHtml}`;
+
+      box.querySelectorAll('.opt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('.quiz-q');
+          const correctIdx = Number(card.dataset.ans);
+          const chosen = Number(btn.dataset.o);
+          card.querySelectorAll('.opt-btn').forEach((b, idx) => {
+            b.disabled = true;
+            if (idx === correctIdx) b.classList.add('correct');
+            else if (idx === chosen) b.classList.add('wrong');
+          });
+          card.querySelector('.q-exp').hidden = false;
+        });
+      });
+    }
+
+    async function loadWorkspace() {
+      const token = getToken();
+      const authSec = document.getElementById('authSection');
+      const workSec = document.getElementById('workspaceSection');
+      const logoutBtn = document.getElementById('capstoneLogoutBtn');
+
+      if (!token) {
+        authSec.hidden = false;
+        workSec.hidden = true;
+        logoutBtn.hidden = true;
+        return;
+      }
+
+      try {
+        const [me, hist] = await Promise.all([
+          utFetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
+          utFetch('/api/study/history', { headers: { Authorization: `Bearer ${token}` } })
+        ]);
+        authSec.hidden = true;
+        workSec.hidden = false;
+        logoutBtn.hidden = false;
+
+        document.getElementById('profName').value = me.user.name || '';
+        document.getElementById('profBio').value = me.user.bio || '';
+        document.getElementById('profGoal').value = me.user.studyGoal || '';
+
+        const histList = document.getElementById('studyHistoryList');
+        histList.replaceChildren();
+        const items = hist.data || [];
+        if (!items.length) {
+          histList.innerHTML = '<p style="color:#64748b;font-size:0.88rem;">No saved study packs yet.</p>';
+        } else {
+          items.forEach((item) => {
+            const div = document.createElement('div');
+            div.className = 'hist-card';
+            div.innerHTML = `
+              <div style="cursor:pointer;flex:1;">
+                <strong>${item.title}</strong>
+                <div style="font-size:0.78rem;color:#64748b;">${item.subject}</div>
+              </div>
+              <button type="button" class="btn-danger" style="padding:0.35rem 0.6rem;">×</button>`;
+            div.firstElementChild.onclick = () => renderStudyPack(item);
+            div.querySelector('.btn-danger').onclick = async () => {
+              await utFetch(`/api/study/history/${item._id}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` }
+              });
+              loadWorkspace();
+            };
+            histList.appendChild(div);
+          });
+          renderStudyPack(items[0]);
+        }
+      } catch {
+        localStorage.removeItem(CAP_TOKEN_KEY);
+        authSec.hidden = false;
+        workSec.hidden = true;
+        logoutBtn.hidden = true;
+      }
+    }
+
+    document.getElementById('capLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await utFetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('capLoginEmail').value,
+            password: document.getElementById('capLoginPass').value
+          })
+        });
+        localStorage.setItem(CAP_TOKEN_KEY, res.token);
+        loadWorkspace();
+      } catch (err) {
+        document.getElementById('capLoginErr').textContent = err.message;
+      }
+    });
+
+    document.getElementById('capRegForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await utFetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('capRegName').value,
+            email: document.getElementById('capRegEmail').value,
+            password: document.getElementById('capRegPass').value
+          })
+        });
+        localStorage.setItem(CAP_TOKEN_KEY, res.token);
+        loadWorkspace();
+      } catch (err) {
+        document.getElementById('capRegErr').textContent = err.message;
+      }
+    });
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await utFetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken()}`
+        },
+        body: JSON.stringify({
+          name: document.getElementById('profName').value,
+          bio: document.getElementById('profBio').value,
+          studyGoal: document.getElementById('profGoal').value
+        })
+      });
+      if (res.success) {
+        const m = document.getElementById('profMsg');
+        m.style.color = '#15803d';
+        m.textContent = 'Profile saved!';
+      }
+    });
+
+    document.getElementById('studyGenForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = document.getElementById('activeStudyOutput');
+      out.textContent = 'Summarizing notes & generating quiz...';
+      try {
+        const res = await utFetch('/api/study/generate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${getToken()}`
+          },
+          body: JSON.stringify({
+            title: document.getElementById('studyTitle').value.trim(),
+            subject: document.getElementById('studySubject').value.trim(),
+            sourceText: document.getElementById('studyNotes').value.trim()
+          })
+        });
+        renderStudyPack(res.data);
+        loadWorkspace();
+      } catch (err) {
+        out.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+      }
+    });
+
+    document.getElementById('capstoneLogoutBtn').onclick = () => {
+      localStorage.removeItem(CAP_TOKEN_KEY);
+      loadWorkspace();
+    };
+
+    loadWorkspace();
+  </script>
+</body>
+</html>

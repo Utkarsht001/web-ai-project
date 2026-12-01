@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Text Studio by Utkarsh Tripathi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #111827; border-bottom: 1px solid #1f2937; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    footer { border-bottom: none; border-top: 1px solid #1f2937; color: #94a3b8; font-size: 0.9rem; }
+    main { flex: 1; width: min(960px, 92%); margin: 1.8rem auto; display: grid; gap: 1.25rem; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 1.4rem; }
+    label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 0.75rem; color: #cbd5e1; }
+    textarea, select { width: 100%; margin-top: 0.35rem; padding: 0.7rem; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-family: inherit; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    button { cursor: pointer; border: none; border-radius: 10px; padding: 0.65rem 1.2rem; font-weight: 600; }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; }
+    .btn-copy { background: #334155; color: #f8fafc; }
+    .spinner { display: inline-block; width: 18px; height: 18px; border: 3px solid rgba(255,255,255,0.25); border-top-color: #fff; border-radius: 50%; animation: spin 0.75s linear infinite; vertical-align: middle; margin-right: 0.4rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .output-box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 1.15rem; line-height: 1.6; }
+    .output-box code { background: #1e293b; padding: 0.1rem 0.35rem; border-radius: 4px; }
+    .output-box blockquote { border-left: 3px solid #8b5cf6; margin: 0.75rem 0; padding-left: 0.85rem; color: #94a3b8; }
+    a { color: #93c5fd; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>AI Text Studio by Utkarsh Tripathi</strong>
+    <a href="../index.html">← All Apps</a>
+  </header>
+
+  <main>
+    <section class="card">
+      <h1 style="margin-top:0;">Gemini API Text Generation Studio</h1>
+      <form id="textGenForm">
+        <label>Your Prompt *
+          <textarea id="promptInput" rows="4" required placeholder="Explain microservices vs monolithic architecture for startup CTOs..."></textarea>
+        </label>
+        <div class="row">
+          <label>Tone
+            <select id="toneSelect">
+              <option value="Professional">Professional</option>
+              <option value="Technical">Technical</option>
+              <option value="Friendly">Friendly</option>
+              <option value="Creative">Creative</option>
+              <option value="Persuasive">Persuasive</option>
+            </select>
+          </label>
+          <label>Output Length
+            <select id="lengthSelect">
+              <option value="Short">Short</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="Long">Long</option>
+            </select>
+          </label>
+        </div>
+        <button type="submit" id="generateBtn" class="btn-primary">Generate Text</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;gap:0.5rem;flex-wrap:wrap;">
+        <h2 style="margin:0;">Formatted Output <small id="providerTag" style="font-size:0.78rem;color:#94a3b8;"></small></h2>
+        <button type="button" id="copyBtn" class="btn-copy">Copy to Clipboard</button>
+      </div>
+      <div id="loadingRow" hidden style="margin-bottom:0.85rem;color:#93c5fd;">
+        <span class="spinner"></span> Generating response via secure Express proxy...
+      </div>
+      <div id="markdownOutput" class="output-box">Enter a prompt above and click <strong>Generate Text</strong>.</div>
+    </section>
+  </main>
+
+  <footer>
+    <span><strong>AI Text Studio by Utkarsh Tripathi</strong></span>
+    <span>Express Secure Proxy (`GEMINI_API_KEY` stays server-side)</span>
+  </footer>
+
+  <script src="../shared/api-base.js"></script>
+  <script src="../shared/markdown.js"></script>
+  <script>
+    let rawMarkdown = '';
+
+    document.getElementById('textGenForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const loader = document.getElementById('loadingRow');
+      const out = document.getElementById('markdownOutput');
+      const btn = document.getElementById('generateBtn');
+      loader.hidden = false;
+      btn.disabled = true;
+      try {
+        const res = await utFetch('/api/ai/text', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: document.getElementById('promptInput').value.trim(),
+            tone: document.getElementById('toneSelect').value,
+            length: document.getElementById('lengthSelect').value
+          })
+        });
+        rawMarkdown = res.data.text;
+        document.getElementById('providerTag').textContent = `(${res.data.provider})`;
+        out.innerHTML = renderSimpleMarkdown(rawMarkdown);
+      } catch (err) {
+        out.innerHTML = `<p style="color:#f87171;">${err.message}</p>`;
+      } finally {
+        loader.hidden = true;
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      if (!rawMarkdown) return;
+      await navigator.clipboard.writeText(rawMarkdown);
+      const btn = document.getElementById('copyBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => {
+        btn.textContent = 'Copy to Clipboard';
+      }, 1500);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Utkarsh Tripathi — Full-Stack Web &amp; AI Portfolio (14 Apps)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #0b1120; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    header, footer { background: #0f172a; border-bottom: 1px solid #1e293b; padding: 1.1rem 5%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+    footer { border-bottom: none; border-top: 1px solid #1e293b; color: #94a3b8; font-size: 0.9rem; }
+    main { flex: 1; width: min(1220px, 92%); margin: 2rem auto; }
+    .hero { background: linear-gradient(135deg, #1e1b4b, #0f172a 55%, #064e3b); border: 1px solid #334155; border-radius: 20px; padding: 2rem; margin-bottom: 1.8rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 1.2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.8rem; transition: transform 0.15s ease, border-color 0.15s ease; }
+    .card:hover { transform: translateY(-3px); border-color: #6366f1; }
+    .num { font-size: 0.78rem; font-weight: 800; color: #818cf8; letter-spacing: 0.04em; }
+    .card h3 { margin: 0.25rem 0; font-size: 1.05rem; }
+    .card p { margin: 0; color: #94a3b8; font-size: 0.88rem; line-height: 1.45; }
+    .open-btn { display: inline-block; text-align: center; background: #4f46e5; color: #fff; text-decoration: none; padding: 0.55rem 0.9rem; border-radius: 8px; font-weight: 600; font-size: 0.88rem; }
+    .open-btn:hover { background: #4338ca; }
+    .top-links { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .pill-link { background: #1e293b; color: #cbd5e1; text-decoration: none; padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600; border: 1px solid #334155; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong style="font-size:1.15rem;">Utkarsh Tripathi — Full-Stack Web &amp; AI Suite</strong>
+    </div>
+    <div class="top-links">
+      <a class="pill-link" id="swaggerTop" href="/api-docs" target="_blank">Swagger /api-docs</a>
+      <a class="pill-link" id="postmanTop" href="/postman_collection.json" download>Postman Collection</a>
+      <a class="pill-link" id="healthTop" href="/api/health" target="_blank">API Health</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1 style="margin:0 0 0.5rem;">14 Production Web &amp; Generative AI Applications</h1>
+      <p style="margin:0;color:#cbd5e1;max-width:760px;">Organized cleanly into <code>frontend/</code> and <code>backend/</code> folders with Utkarsh Tripathi branding across every header, navbar, and footer.</p>
+    </section>
+
+    <section class="grid" id="appsGrid"></section>
+  </main>
+
+  <footer>
+    <span><strong>Built &amp; Curated by Utkarsh Tripathi</strong></span>
+    <span>Frontend + Node.js/Express + MongoDB + Gemini AI + Jest/Supertest</span>
+  </footer>
+
+  <script src="shared/api-base.js"></script>
+  <script>
+    document.getElementById('swaggerTop').href = `${window.UT_API_BASE}/api-docs`;
+    document.getElementById('postmanTop').href = `${window.UT_API_BASE}/postman_collection.json`;
+    document.getElementById('healthTop').href = `${window.UT_API_BASE}/api/health`;
+
+    const apps = [
+      ['01', 'Startup Landing Page (Bootstrap 5)', 'Sticky navbar, hero CTA, features, pricing cards, testimonials carousel, and contact form.', '01-startup-landing/index.html'],
+      ['02', 'Interactive Task & Habit Tracker', 'Vanilla JS DOM manipulation: add, filter, sort, complete, delete, themes & live stats.', '02-task-habit-tracker/index.html'],
+      ['03', 'Multi-Page Site + Form Validation', '5 responsive pages with hamburger menu and live email, phone & password strength validation.', '03-multipage-validation/index.html'],
+      ['04', 'CRUD Inventory & Note Manager', 'Full-stack Node.js, Express, and MongoDB/Mongoose CRUD operations with filters.', '04-crud-inventory/index.html'],
+      ['05', 'User Auth & RBAC System', 'bcryptjs password hashing, JWT login/register, protected dashboard & User/Admin roles.', '05-auth-system/index.html'],
+      ['06', 'RESTful Book API & Swagger Docs', 'GET/POST/PUT/PATCH/DELETE catalog explorer, Swagger /api-docs & Postman collection.', '06-api-docs-portal/index.html'],
+      ['07', 'Student Management System', 'Academic dashboard with search, course filter, edit modal & delete confirmation.', '07-student-management/index.html'],
+      ['08', 'AI Text Studio (Gemini Proxy)', 'Prompt input, tone/length selectors, spinner, Markdown preview & Copy to Clipboard.', '08-ai-text-studio/index.html'],
+      ['09', 'Campus Assistant Chatbot', 'Full-page & floating university helpdesk chatbot with session conversation history.', '09-campus-chatbot/index.html'],
+      ['10', 'ContentCraft AI Generator', 'Tabs for Blog Posts, Emails & Social Captions with localStorage history saving.', '10-contentcraft-ai/index.html'],
+      ['11', 'VisionAI Studio', 'Mode 1 Text-to-Image with download + Mode 2 Image Uploader for captions & hashtags.', '11-visionai-studio/index.html'],
+      ['12', 'Cloud Deployment AI App', 'Live /api/health telemetry, Vercel/Render configs & AI prompt execution.', '12-cloud-ai-app/index.html'],
+      ['13', 'Testing & Security Audit Suite', 'Helmet, CORS, rate-limiting, XSS/NoSQL sanitizer verifier & Jest coverage status.', '13-security-testing-suite/index.html'],
+      ['14', 'Capstone Study & Productivity Companion', 'JWT auth, personal profile, Gemini note summarization, interactive quiz & saved history.', '14-capstone-study-companion/index.html']
+    ];
+
+    const grid = document.getElementById('appsGrid');
+    apps.forEach(([num, title, desc, href]) => {
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.innerHTML = `
+        <div>
+          <div class="num">PROJECT ${num}</div>
+          <h3>${title}</h3>
+          <p>${desc}</p>
+        </div>
+        <a class="open-btn" href="${href}">Launch App →</a>`;
+      grid.appendChild(card);
+    });
+  </script>
+</body>
+</html>
