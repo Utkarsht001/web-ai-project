@@ -121,30 +121,34 @@
       if (q) params.set('search', q);
       if (c !== 'All') params.set('course', c);
 
-      const res = await utFetch(`/api/students?${params.toString()}`);
       const tbody = document.getElementById('studentsBody');
-      tbody.replaceChildren();
+      try {
+        const res = await utFetch(`/api/students?${params.toString()}`);
+        tbody.replaceChildren();
 
-      (res.data || []).forEach((s) => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td><strong>${s.rollNo}</strong></td>
-          <td>${s.name}</td>
-          <td>${s.course}</td>
-          <td>${s.attendance}%</td>
-          <td><strong>${s.grades}</strong></td>
-          <td style="display:flex;gap:0.4rem;">
-            <button class="btn-edit" type="button">Edit</button>
-            <button class="btn-del" type="button">Delete</button>
-          </td>`;
-        tr.querySelector('.btn-edit').onclick = () => startEdit(s);
-        tr.querySelector('.btn-del').onclick = () => {
-          pendingDeleteId = s._id;
-          document.getElementById('deletePromptText').textContent = `Are you sure you want to delete ${s.name} (${s.rollNo})?`;
-          modal.hidden = false;
-        };
-        tbody.appendChild(tr);
-      });
+        (res.data || []).forEach((s) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${s.rollNo}</strong></td>
+            <td>${s.name}</td>
+            <td>${s.course}</td>
+            <td>${s.attendance}%</td>
+            <td><strong>${s.grades}</strong></td>
+            <td style="display:flex;gap:0.4rem;">
+              <button class="btn-edit" type="button">Edit</button>
+              <button class="btn-del" type="button">Delete</button>
+            </td>`;
+          tr.querySelector('.btn-edit').onclick = () => startEdit(s);
+          tr.querySelector('.btn-del').onclick = () => {
+            pendingDeleteId = s._id;
+            document.getElementById('deletePromptText').textContent = `Are you sure you want to delete ${s.name} (${s.rollNo})?`;
+            modal.hidden = false;
+          };
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:#dc2626;">${err.message}</td></tr>`;
+      }
     }
 
     function startEdit(s) {
@@ -203,10 +207,14 @@
     };
     document.getElementById('confirmDeleteBtn').onclick = async () => {
       if (!pendingDeleteId) return;
-      await utFetch(`/api/students/${pendingDeleteId}`, { method: 'DELETE' });
-      pendingDeleteId = null;
-      modal.hidden = true;
-      loadStudents();
+      try {
+        await utFetch(`/api/students/${pendingDeleteId}`, { method: 'DELETE' });
+        pendingDeleteId = null;
+        modal.hidden = true;
+        loadStudents();
+      } catch (err) {
+        alert(`Delete failed: ${err.message}`);
+      }
     };
     document.getElementById('searchStudent').addEventListener('input', loadStudents);
     document.getElementById('courseFilter').addEventListener('change', loadStudents);

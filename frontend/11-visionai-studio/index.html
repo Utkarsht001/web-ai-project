@@ -9,16 +9,28 @@
     body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #090d16; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
     header, footer { background: #111827; border-bottom: 1px solid #1f2937; padding: 1rem 4%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
     footer { border-bottom: none; border-top: 1px solid #1f2937; color: #94a3b8; font-size: 0.9rem; }
-    main { flex: 1; width: min(1100px, 92%); margin: 1.8rem auto; display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    main { flex: 1; width: min(1140px, 92%); margin: 1.8rem auto; display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
     @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
     .card { background: #131b2e; border: 1px solid #26324d; border-radius: 16px; padding: 1.35rem; }
-    input, textarea { width: 100%; padding: 0.65rem; border-radius: 10px; border: 1px solid #334155; background: #090d16; color: #fff; margin-bottom: 0.8rem; }
-    button, .btn-dl { display: inline-block; cursor: pointer; border: none; border-radius: 10px; padding: 0.65rem 1.1rem; font-weight: 600; text-decoration: none; }
+    input, textarea { width: 100%; padding: 0.65rem; border-radius: 10px; border: 1px solid #334155; background: #090d16; color: #fff; margin-bottom: 0.8rem; font-family: inherit; }
+    button, .btn-dl { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; border: none; border-radius: 10px; padding: 0.65rem 1.1rem; font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: #06b6d4; color: #082f49; }
-    .btn-dl { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; margin-top: 0.75rem; }
-    .preview-box { margin-top: 1rem; border: 1px dashed #334155; border-radius: 12px; min-height: 240px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #090d16; padding: 0.5rem; }
-    .preview-box img { max-width: 100%; max-height: 280px; border-radius: 8px; }
+    .btn-secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn-dl { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+    .preview-box { margin-top: 1rem; border: 1px dashed #334155; border-radius: 12px; min-height: 250px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #090d16; padding: 0.5rem; }
+    .preview-box img { max-width: 100%; max-height: 320px; border-radius: 8px; }
+    .error-box { margin-top: 0.8rem; padding: 0.75rem 0.95rem; border-radius: 10px; background: rgba(127, 29, 29, 0.35); border: 1px solid #ef4444; color: #fecaca; font-size: 0.88rem; }
+    .error-box[hidden], .loading-row[hidden] { display: none; }
+    .loading-row { margin-top: 0.75rem; color: #67e8f9; font-size: 0.88rem; display: flex; align-items: center; gap: 0.5rem; }
+    .spinner { width: 16px; height: 16px; border: 2px solid rgba(103,232,249,0.25); border-top-color: #67e8f9; border-radius: 50%; animation: spin 0.75s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .tag { display: inline-block; background: #164e63; color: #a5f3fc; padding: 0.22rem 0.6rem; border-radius: 999px; font-size: 0.8rem; margin: 0.25rem 0.25rem 0 0; }
+    .gallery-grid { margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.65rem; }
+    .thumb-card { background: #090d16; border: 1px solid #26324d; border-radius: 10px; padding: 0.35rem; cursor: pointer; }
+    .thumb-card img { width: 100%; height: 84px; object-fit: cover; border-radius: 6px; display: block; }
+    .thumb-card div { font-size: 0.72rem; color: #94a3b8; margin-top: 0.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   </style>
 </head>
 <body>
@@ -28,18 +40,29 @@
   </header>
 
   <main>
-    <!-- Mode 1: Text-to-Image -->
+    <!-- Mode 1: Real Text-to-Image -->
     <section class="card">
       <h2 style="margin-top:0;">Mode 1: Text-to-Image Generator</h2>
       <form id="imgGenForm">
-        <textarea id="imgPrompt" rows="3" required placeholder="A serene futuristic solar university campus at golden hour..."></textarea>
-        <button type="submit" class="btn-primary">Generate Image</button>
+        <textarea id="imgPrompt" rows="3" required placeholder="A red sports car driving on a highway at sunset, cinematic lighting, ultra-realistic photography"></textarea>
+        <div class="btn-row">
+          <button type="submit" id="imgGenBtn" class="btn-primary">Generate Image</button>
+          <button type="button" id="regenBtn" class="btn-secondary" hidden>↻ Regenerate</button>
+          <a id="downloadImgBtn" class="btn-dl" hidden download="visionai-utkarsh-tripathi.jpg">⬇ Download Image</a>
+        </div>
       </form>
+      <div id="imgLoading" class="loading-row" hidden>
+        <span class="spinner"></span> Generating real AI image...
+      </div>
+      <div id="imgError" class="error-box" hidden></div>
       <div id="imgPreviewBox" class="preview-box">
-        <span style="color:#64748b;">Generated image preview will appear here</span>
+        <span style="color:#64748b;">Generated AI image will appear here</span>
       </div>
       <div id="imgStatusNote" style="margin-top:0.55rem;font-size:0.82rem;color:#94a3b8;"></div>
-      <a id="downloadImgBtn" class="btn-dl" hidden download="visionai-utkarsh-tripathi.svg">⬇ Download Artwork</a>
+      <div id="gallerySection" hidden style="margin-top:1rem;">
+        <div style="font-size:0.82rem;color:#cbd5e1;font-weight:600;">Session Gallery (Click to view/download)</div>
+        <div id="imgGallery" class="gallery-grid"></div>
+      </div>
     </section>
 
     <!-- Mode 2: Image Captioning -->
@@ -47,44 +70,132 @@
       <h2 style="margin-top:0;">Mode 2: Image Uploader &amp; Captioning</h2>
       <form id="captionForm">
         <input type="file" id="imageFile" accept="image/*" required />
-        <button type="submit" class="btn-primary">Analyze &amp; Generate Caption</button>
+        <button type="submit" id="captionBtn" class="btn-primary">Analyze &amp; Generate Caption</button>
       </form>
+      <div id="capLoading" class="loading-row" hidden>
+        <span class="spinner"></span> Analyzing image with Gemini Vision...
+      </div>
+      <div id="capError" class="error-box" hidden></div>
       <div id="uploadPreviewBox" class="preview-box">
         <span style="color:#64748b;">Upload an image to preview &amp; caption</span>
       </div>
-      <div id="captionResult" style="margin-top:0.9rem;"></div>
+      <div id="captionResult" style="margin-top:0.9rem;line-height:1.55;"></div>
     </section>
   </main>
 
   <footer>
     <span><strong>VisionAI Studio by Utkarsh Tripathi</strong></span>
-    <span>Text-to-Image &amp; Multimodal Vision Captioning</span>
+    <span>Real AI Image Generation &amp; Multimodal Vision Captioning</span>
   </footer>
 
   <script src="../shared/api-base.js"></script>
+  <script src="../shared/markdown.js"></script>
   <script>
-    document.getElementById('imgGenForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
+    const generatedImages = [];
+
+    function showGeneratedImage(entry) {
       const box = document.getElementById('imgPreviewBox');
       const note = document.getElementById('imgStatusNote');
       const dl = document.getElementById('downloadImgBtn');
-      box.textContent = 'Generating artwork...';
-      note.textContent = '';
-      dl.hidden = true;
+      const regen = document.getElementById('regenBtn');
+
+      const img = document.createElement('img');
+      img.src = entry.imageUrl;
+      img.alt = entry.prompt;
+      box.replaceChildren(img);
+
+      note.textContent = `Status: Generated · Provider: ${entry.provider} (${entry.model || 'diffusion'})`;
+      const ext = entry.imageUrl.startsWith('data:image/png')
+        ? 'png'
+        : entry.imageUrl.startsWith('data:image/webp')
+        ? 'webp'
+        : 'jpg';
+      dl.href = entry.imageUrl;
+      dl.download = `visionai-${Date.now()}.${ext}`;
+      dl.hidden = false;
+      regen.hidden = false;
+    }
+
+    function renderGallery() {
+      const sec = document.getElementById('gallerySection');
+      const grid = document.getElementById('imgGallery');
+      if (!generatedImages.length) {
+        sec.hidden = true;
+        return;
+      }
+      sec.hidden = false;
+      grid.replaceChildren();
+      generatedImages.forEach((entry) => {
+        const card = document.createElement('div');
+        card.className = 'thumb-card';
+        const im = document.createElement('img');
+        im.src = entry.imageUrl;
+        im.alt = entry.prompt;
+        const lbl = document.createElement('div');
+        lbl.textContent = entry.prompt;
+        card.append(im, lbl);
+        card.onclick = () => {
+          document.getElementById('imgPrompt').value = entry.prompt;
+          showGeneratedImage(entry);
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    async function runImageGeneration(skipCache = false) {
+      const promptInput = document.getElementById('imgPrompt');
+      const prompt = promptInput.value.trim();
+      const errBox = document.getElementById('imgError');
+      const loader = document.getElementById('imgLoading');
+      const btn = document.getElementById('imgGenBtn');
+      const regen = document.getElementById('regenBtn');
+      const note = document.getElementById('imgStatusNote');
+
+      errBox.hidden = true;
+      if (!prompt) {
+        errBox.textContent = 'Please enter a valid image prompt before generating.';
+        errBox.hidden = false;
+        return;
+      }
+
+      loader.hidden = false;
+      btn.disabled = true;
+      regen.disabled = true;
+      note.textContent = 'Status: Requesting AI image generation...';
+
       try {
         const res = await utFetch('/api/vision/generate-image', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: document.getElementById('imgPrompt').value.trim() })
+          body: JSON.stringify({ prompt, skipCache })
         });
-        box.innerHTML = `<img src="${res.data.imageUrl}" alt="Generated artwork" />`;
-        note.textContent = `Provider: ${res.data.provider}${res.data.model ? ` (${res.data.model})` : ''}${res.data.notice ? ` · ${res.data.notice}` : ''}`;
-        dl.href = res.data.imageUrl;
-        dl.download = res.data.imageUrl.includes('svg') ? 'visionai-utkarsh.svg' : 'visionai-utkarsh.png';
-        dl.hidden = false;
+        const entry = {
+          imageUrl: res.data.imageUrl,
+          provider: res.data.provider,
+          model: res.data.model,
+          prompt
+        };
+        generatedImages.unshift(entry);
+        showGeneratedImage(entry);
+        renderGallery();
       } catch (err) {
-        box.innerHTML = `<span style="color:#f87171;">${err.message}</span>`;
+        errBox.textContent = `Generation failed: ${err.message}`;
+        errBox.hidden = false;
+        note.textContent = 'Status: Failed';
+      } finally {
+        loader.hidden = true;
+        btn.disabled = false;
+        regen.disabled = false;
       }
+    }
+
+    document.getElementById('imgGenForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      runImageGeneration(false);
+    });
+
+    document.getElementById('regenBtn').addEventListener('click', () => {
+      runImageGeneration(true);
     });
 
     const fileInput = document.getElementById('imageFile');
@@ -93,7 +204,10 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
-        document.getElementById('uploadPreviewBox').innerHTML = `<img src="${reader.result}" alt="Uploaded preview" />`;
+        const img = document.createElement('img');
+        img.src = reader.result;
+        img.alt = 'Uploaded preview';
+        document.getElementById('uploadPreviewBox').replaceChildren(img);
       };
       reader.readAsDataURL(file);
     });
@@ -101,19 +215,50 @@
     document.getElementById('captionForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const file = fileInput.files[0];
-      if (!file) return;
+      const errBox = document.getElementById('capError');
+      const loader = document.getElementById('capLoading');
+      const btn = document.getElementById('captionBtn');
       const resBox = document.getElementById('captionResult');
-      resBox.textContent = 'Analyzing image...';
+
+      errBox.hidden = true;
+      if (!file) {
+        errBox.textContent = 'Please select an image file first.';
+        errBox.hidden = false;
+        return;
+      }
+
+      loader.hidden = false;
+      btn.disabled = true;
+      resBox.textContent = '';
+
       const fd = new FormData();
       fd.append('image', file);
+
       try {
         const res = await fetch(`${window.UT_API_BASE}/api/vision/caption`, { method: 'POST', body: fd });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'Captioning failed');
-        const tagsHtml = (json.data.hashtags || []).map((t) => `<span class="tag">${t}</span>`).join('');
-        resBox.innerHTML = `<p style="margin:0 0 0.5rem;">${json.data.caption}</p><div>${tagsHtml}</div>`;
+        if (!res.ok) throw new Error(json.error || `Captioning failed (${res.status})`);
+
+        const captionHtml = renderSimpleMarkdown(json.data.caption);
+        const tagsWrap = document.createElement('div');
+        (json.data.hashtags || []).forEach((t) => {
+          const span = document.createElement('span');
+          span.className = 'tag';
+          span.textContent = t;
+          tagsWrap.appendChild(span);
+        });
+        const meta = document.createElement('div');
+        meta.style.cssText = 'font-size:0.78rem;color:#94a3b8;margin-top:0.5rem;';
+        meta.textContent = `Provider: ${json.data.provider} (${json.data.model || 'gemini'})`;
+
+        resBox.innerHTML = captionHtml;
+        resBox.append(tagsWrap, meta);
       } catch (err) {
-        resBox.innerHTML = `<span style="color:#f87171;">${err.message}</span>`;
+        errBox.textContent = `Captioning failed: ${err.message}`;
+        errBox.hidden = false;
+      } finally {
+        loader.hidden = true;
+        btn.disabled = false;
       }
     });
   </script>

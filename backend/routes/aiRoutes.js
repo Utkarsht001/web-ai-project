@@ -102,14 +102,19 @@ router.post(
 // Project 11: VisionAI Studio — Mode 1: Text-to-Image
 router.post(
   '/vision/generate-image',
-  [body('prompt').trim().notEmpty().withMessage('Image prompt is required').isLength({ max: 500 })],
+  [
+    body('prompt').trim().notEmpty().withMessage('Image prompt is required').isLength({ max: 500 }),
+    body('skipCache').optional().isBoolean()
+  ],
   async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
         return res.status(400).json({ success: false, errors: errors.array() });
       }
-      const result = await generateImageFromPrompt(req.body.prompt);
+      const result = await generateImageFromPrompt(req.body.prompt, {
+        skipCache: Boolean(req.body.skipCache)
+      });
       res.json({ success: true, data: result });
     } catch (err) {
       next(err);

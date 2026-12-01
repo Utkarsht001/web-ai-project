@@ -8,32 +8,60 @@
       .replace(/'/g, '&#39;');
   }
 
+  window.escapeHtml = escapeHtml;
+
   window.renderSimpleMarkdown = function renderSimpleMarkdown(mdText) {
     const safe = escapeHtml(mdText);
     const lines = safe.split('\n');
     const out = [];
-    let inList = false;
+    let listType = null;
 
-    const inlineFormat = (line) =>
-      line
+    const inlineFormat = (line) => {
+      // Convert [label](https://...) markdown links safely first
+      let formatted = line.replace(
+        /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+      );
+      // Auto-link bare URLs not already inside href="..."
+      formatted = formatted.replace(
+        /(^|[\s(])(https?:\/\/[^\s<)]+)/g,
+        '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>'
+      );
+      return formatted
         .replace(/`([^`]+)`/g, '<code>$1</code>')
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    };
+
+    const closeList = () => {
+      if (listType) {
+        out.push(`</${listType}>`);
+        listType = null;
+      }
+    };
 
     for (const raw of lines) {
       const line = raw.trim();
       if (/^[-*•]\s+/.test(line)) {
-        if (!inList) {
+        if (listType !== 'ul') {
+          closeList();
           out.push('<ul>');
-          inList = true;
+          listType = 'ul';
         }
         out.push(`<li>${inlineFormat(line.replace(/^[-*•]\s+/, ''))}</li>`);
         continue;
       }
-      if (inList) {
-        out.push('</ul>');
-        inList = false;
+      if (/^\d+\.\s+/.test(line)) {
+        if (listType !== 'ol') {
+          closeList();
+          out.push('<ol>');
+          listType = 'ol';
+        }
+        out.push(`<li>${inlineFormat(line.replace(/^\d+\.\s+/, ''))}</li>`);
+        continue;
       }
+
+      closeList();
 
       if (!line) {
         out.push('');
@@ -49,7 +77,7 @@
         out.push(`<p>${inlineFormat(line)}</p>`);
       }
     }
-    if (inList) out.push('</ul>');
+    closeList();
     return out.join('\n');
   };
 })();

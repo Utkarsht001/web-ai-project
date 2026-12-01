@@ -134,24 +134,24 @@
       const quizHtml = (item.quiz || [])
         .map(
           (q, qIdx) => `
-          <div class="quiz-q" data-ans="${q.answerIndex}">
-            <strong>Q${qIdx + 1}: ${q.question}</strong>
+          <div class="quiz-q" data-ans="${Number(q.answerIndex)}">
+            <strong>Q${qIdx + 1}: ${escapeHtml(q.question)}</strong>
             <div>
               ${(q.options || [])
                 .map(
                   (opt, oIdx) =>
-                    `<button type="button" class="opt-btn" data-q="${qIdx}" data-o="${oIdx}">${opt}</button>`
+                    `<button type="button" class="opt-btn" data-q="${qIdx}" data-o="${oIdx}">${escapeHtml(opt)}</button>`
                 )
                 .join('')}
             </div>
-            <div class="q-exp" style="font-size:0.84rem;color:#475569;margin-top:0.5rem;" hidden>${q.explanation || ''}</div>
+            <div class="q-exp" style="font-size:0.84rem;color:#475569;margin-top:0.5rem;" hidden>${escapeHtml(q.explanation || '')}</div>
           </div>`
         )
         .join('');
 
       box.innerHTML = `
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:1rem;">
-          <h3 style="margin-top:0;">${item.title} (${item.subject})</h3>
+          <h3 style="margin-top:0;">${escapeHtml(item.title)} (${escapeHtml(item.subject)})</h3>
           <div>${renderSimpleMarkdown(item.summary)}</div>
         </div>
         <h3 style="margin-top:1.25rem;">Interactive Practice Quiz</h3>
@@ -272,29 +272,37 @@
 
     document.getElementById('profileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const res = await utFetch('/api/auth/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`
-        },
-        body: JSON.stringify({
-          name: document.getElementById('profName').value,
-          bio: document.getElementById('profBio').value,
-          studyGoal: document.getElementById('profGoal').value
-        })
-      });
-      if (res.success) {
-        const m = document.getElementById('profMsg');
-        m.style.color = '#15803d';
-        m.textContent = 'Profile saved!';
+      const m = document.getElementById('profMsg');
+      try {
+        const res = await utFetch('/api/auth/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${getToken()}`
+          },
+          body: JSON.stringify({
+            name: document.getElementById('profName').value,
+            bio: document.getElementById('profBio').value,
+            studyGoal: document.getElementById('profGoal').value
+          })
+        });
+        if (res.success) {
+          m.style.color = '#15803d';
+          m.textContent = 'Profile saved!';
+        }
+      } catch (err) {
+        m.style.color = '#dc2626';
+        m.textContent = err.message;
       }
     });
 
     document.getElementById('studyGenForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const out = document.getElementById('activeStudyOutput');
-      out.textContent = 'Summarizing notes & generating quiz...';
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      btn.textContent = 'Generating...';
+      out.textContent = 'Summarizing notes & generating interactive quiz with Gemini...';
       try {
         const res = await utFetch('/api/study/generate', {
           method: 'POST',
@@ -311,7 +319,10 @@
         renderStudyPack(res.data);
         loadWorkspace();
       } catch (err) {
-        out.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+        out.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Summarize & Generate Quiz';
       }
     });
 

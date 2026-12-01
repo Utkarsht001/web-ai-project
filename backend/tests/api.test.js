@@ -2,6 +2,10 @@ process.env.NODE_ENV = 'test';
 const request = require('supertest');
 const app = require('../app');
 const { resetMemoryForTests } = require('../utils/dataStore');
+const {
+  buildGeminiConversation,
+  clearAIServiceStateForTests
+} = require('../services/aiService');
 
 describe('Utkarsh Tripathi Full-Stack Web & AI API Suite', () => {
   beforeEach(() => {
@@ -178,27 +182,113 @@ describe('Utkarsh Tripathi Full-Stack Web & AI API Suite', () => {
     });
   });
 
-  describe('Projects 8-14: AI & Capstone Endpoints', () => {
-    test('POST /api/ai/text generates formatted markdown', async () => {
+  describe('Projects 8-14: AI & Capstone Endpoints (Real Fetch Paths & Error Handling)', () => {
+    const originalFetch = global.fetch;
+    const originalGeminiKey = process.env.GEMINI_API_KEY;
+    const originalHfKey = process.env.HF_API_KEY;
+
+    beforeEach(() => {
+      clearAIServiceStateForTests();
+      process.env.GEMINI_API_KEY = 'test-gemini-key';
+      process.env.HF_API_KEY = 'test-hf-key';
+    });
+
+    afterEach(() => {
+      global.fetch = originalFetch;
+      process.env.GEMINI_API_KEY = originalGeminiKey;
+      process.env.HF_API_KEY = originalHfKey;
+    });
+
+    test('buildGeminiConversation strips leading assistant greeting and avoids duplicate user turns', () => {
+      const conv = buildGeminiConversation(
+        [
+          { role: 'assistant', content: 'Hello! Welcome.' },
+          { role: 'user', content: 'About JECRC' },
+          { role: 'assistant', content: 'JECRC University is in Jaipur.' },
+          { role: 'user', content: 'What courses?' }
+        ],
+        'What courses?'
+      );
+      expect(conv[0].role).toBe('user');
+      expect(conv.map((c) => c.role)).toEqual(['user', 'model', 'user']);
+    });
+
+    test('POST /api/ai/text returns 503 when GEMINI_API_KEY is missing and 200 when Gemini responds', async () => {
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.API_KEY;
+      const missingRes = await request(app).post('/api/ai/text').send({
+        prompt: 'Explain Express middleware',
+        tone: 'Technical',
+        length: 'Short'
+      });
+      expect(missingRes.status).toBe(503);
+
+      process.env.GEMINI_API_KEY = 'test-gemini-key';
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: '## Express Middleware\n- Runs in pipeline.' }] } }]
+        })
+      });
+
       const res = await request(app).post('/api/ai/text').send({
         prompt: 'Explain Express middleware',
         tone: 'Technical',
         length: 'Short'
       });
       expect(res.status).toBe(200);
-      expect(res.body.data.text).toContain('Express middleware');
+      expect(res.body.data.provider).toBe('gemini');
+      expect(res.body.data.text).toContain('Express Middleware');
     });
 
-    test('POST /api/chatbot/message answers campus helpdesk questions', async () => {
+    test('POST /api/chatbot/message grounds JECRC University queries in retrieved context and source links', async () => {
+      let capturedBody = null;
+      global.fetch = jest.fn().mockImplementation(async (_url, opts) => {
+        capturedBody = JSON.parse(opts.body);
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: 'JECRC University is located in Vidhani, Jaipur and offers B.Tech, BCA, MBA, and Law programs.'
+                    }
+                  ]
+                }
+              }
+            ]
+          })
+        };
+      });
+
       const res = await request(app).post('/api/chatbot/message').send({
-        message: 'Tell me about campus facilities and library',
-        history: []
+        message: 'Tell me about JECRC University.',
+        history: [{ role: 'assistant', content: 'Welcome greeting' }]
       });
       expect(res.status).toBe(200);
-      expect(res.body.data.reply.toLowerCase()).toContain('library');
+      expect(res.body.data.provider).toBe('gemini');
+      expect(res.body.data.subject).toBe('JECRC University');
+      expect(res.body.data.sources.length).toBeGreaterThan(0);
+      expect(capturedBody.systemInstruction.parts[0].text).toContain('JECRC University');
+      expect(capturedBody.contents[0].role).toBe('user');
     });
 
-    test('POST /api/content/generate generates blog, email, and social content', async () => {
+    test('POST /api/content/generate generates blog, email, and social content via Gemini', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '**Subject:** AI Launch Webinar Invitation\n\nJoin our session!' }]
+              }
+            }
+          ]
+        })
+      });
+
       const res = await request(app).post('/api/content/generate').send({
         type: 'email',
         topic: 'AI Launch Webinar',
@@ -210,23 +300,101 @@ describe('Utkarsh Tripathi Full-Stack Web & AI API Suite', () => {
       expect(res.body.data.content).toContain('Subject:');
     });
 
-    test('POST /api/vision/generate-image & /api/vision/caption work cleanly', async () => {
+    test('POST /api/vision/generate-image rejects empty prompts, returns real image bytes, and never fakes on provider failure', async () => {
+      const emptyRes = await request(app).post('/api/vision/generate-image').send({ prompt: '   ' });
+      expect(emptyRes.status).toBe(400);
+
+      // Simulate HF 402 + Gemini 429 + Pollinations returning genuine JPEG bytes
+      const fakeJpeg = Buffer.alloc(2048, 0xff);
+      global.fetch = jest.fn().mockImplementation(async (url) => {
+        if (String(url).includes('huggingface.co')) {
+          return { ok: false, status: 402, text: async () => 'Pre-paid credits required' };
+        }
+        if (String(url).includes('generativelanguage.googleapis.com')) {
+          return { ok: false, status: 429, text: async () => 'Quota exceeded' };
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'image/jpeg' },
+          arrayBuffer: async () => fakeJpeg
+        };
+      });
+
       const imgRes = await request(app).post('/api/vision/generate-image').send({
-        prompt: 'Futuristic solar campus'
+        prompt: 'A red sports car driving on a highway at sunset'
       });
       expect(imgRes.status).toBe(200);
-      expect(imgRes.body.data.imageUrl).toContain('data:image/');
+      expect(imgRes.body.data.provider).toBe('pollinations');
+      expect(imgRes.body.data.imageUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
+
+      // When ALL real image providers fail, must return 502 error (no fake/procedural SVG!)
+      clearAIServiceStateForTests();
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        text: async () => 'Service unavailable'
+      });
+      const failRes = await request(app).post('/api/vision/generate-image').send({
+        prompt: 'A mountain landscape'
+      });
+      expect(failRes.status).toBe(502);
+      expect(failRes.body.success).toBe(false);
+    });
+
+    test('POST /api/vision/caption analyzes uploaded image via Gemini Vision', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'A scenic sunset over campus. #Campus #Sunset #VisionAI' }]
+              }
+            }
+          ]
+        })
+      });
 
       const capRes = await request(app).post('/api/vision/caption').send({
-        imageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        imageBase64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
         mimeType: 'image/png',
         fileName: 'campus-sunset.png'
       });
       expect(capRes.status).toBe(200);
-      expect(Array.isArray(capRes.body.data.hashtags)).toBe(true);
+      expect(capRes.body.data.provider).toBe('gemini-vision');
+      expect(capRes.body.data.hashtags).toContain('#VisionAI');
     });
 
     test('Capstone /api/study/generate & /api/study/history require JWT and persist', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      summary: '• JWT has header, payload, and signature.',
+                      quiz: [
+                        {
+                          question: 'How many parts does a JWT have?',
+                          options: ['One', 'Two', 'Three', 'Four'],
+                          answerIndex: 2,
+                          explanation: 'Header, payload, and signature.'
+                        }
+                      ]
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      });
+
       const loginRes = await request(app).post('/api/auth/login').send({
         email: 'user@utkarshtripathi.dev',
         password: 'User@123'
@@ -244,7 +412,7 @@ describe('Utkarsh Tripathi Full-Stack Web & AI API Suite', () => {
         });
       expect(genRes.status).toBe(201);
       expect(genRes.body.data.summary).toBeTruthy();
-      expect(genRes.body.data.quiz.length).toBeGreaterThanOrEqual(2);
+      expect(genRes.body.data.quiz.length).toBeGreaterThanOrEqual(1);
 
       const histRes = await request(app)
         .get('/api/study/history')

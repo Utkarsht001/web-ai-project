@@ -94,16 +94,24 @@
               <button class="btn" style="background:#fee2e2;color:#b91c1c;padding:0.4rem 0.7rem;" data-del="${b._id}">DELETE</button>
             </div>`;
           row.querySelector('[data-patch]').onclick = async () => {
-            await utFetch(`/api/books/${b._id}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ stock: Number(b.stock) + 1 })
-            });
-            loadBooks();
+            try {
+              await utFetch(`/api/books/${b._id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ stock: Number(b.stock) + 1 })
+              });
+              loadBooks();
+            } catch (err) {
+              alert(`Update failed: ${err.message}`);
+            }
           };
           row.querySelector('[data-del]').onclick = async () => {
-            await utFetch(`/api/books/${b._id}`, { method: 'DELETE' });
-            loadBooks();
+            try {
+              await utFetch(`/api/books/${b._id}`, { method: 'DELETE' });
+              loadBooks();
+            } catch (err) {
+              alert(`Delete failed: ${err.message}`);
+            }
           };
           box.appendChild(row);
         });

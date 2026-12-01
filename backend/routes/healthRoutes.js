@@ -21,7 +21,8 @@ router.get('/health', (_req, res) => {
     database: db,
     aiConfigured: {
       gemini: Boolean(getGeminiKey()),
-      huggingface: Boolean(getHfKey())
+      huggingface: Boolean(getHfKey()),
+      imageProvider: process.env.IMAGE_PROVIDER || 'auto'
     },
     memoryMb: {
       rss: Math.round(mem.rss / 1024 / 1024),

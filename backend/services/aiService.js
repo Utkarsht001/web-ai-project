@@ -1,3 +1,5 @@
+const { retrieveUniversityContext } = require('./universityService');
+
 const FALLBACK_GEMINI_MODELS = [
   'gemini-flash-lite-latest',
   'gemini-3.8-flash',
@@ -9,11 +11,19 @@ const modelCooldownUntil = new Map();
 const responseCache = new Map();
 let lastHealthyModel = null;
 let hfDisabledUntil = 0;
-let hfDisabledNotice = '';
+let hfDisabledReason = '';
 let geminiRasterDisabledUntil = 0;
-let geminiRasterNotice = '';
+let geminiRasterReason = '';
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+
+class AIServiceError extends Error {
+  constructor(message, statusCode = 502) {
+    super(message);
+    this.name = 'AIServiceError';
+    this.statusCode = statusCode;
+  }
+}
 
 function getCachedResponse(key) {
   const entry = responseCache.get(key);
@@ -31,6 +41,16 @@ function setCachedResponse(key, value) {
     responseCache.delete(oldestKey);
   }
   responseCache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+function clearAIServiceStateForTests() {
+  modelCooldownUntil.clear();
+  responseCache.clear();
+  lastHealthyModel = null;
+  hfDisabledUntil = 0;
+  hfDisabledReason = '';
+  geminiRasterDisabledUntil = 0;
+  geminiRasterReason = '';
 }
 
 function getGeminiKey() {
@@ -54,10 +74,24 @@ function getCandidateModels() {
   return active.length > 0 ? active : unique;
 }
 
-async function callGemini({ prompt, systemInstruction, contents, inlineImage, maxOutputTokens = 900, timeoutMs = 7500 }) {
+/**
+ * Calls Google Gemini API with automatic fallback across healthy models.
+ * Throws AIServiceError if GEMINI_API_KEY is missing or all models fail.
+ */
+async function callGemini({
+  prompt,
+  systemInstruction,
+  contents,
+  inlineImage,
+  maxOutputTokens = 900,
+  timeoutMs = 10000
+}) {
   const apiKey = getGeminiKey();
-  if (!apiKey || process.env.NODE_ENV === 'test') {
-    return null;
+  if (!apiKey) {
+    throw new AIServiceError(
+      'GEMINI_API_KEY is not configured in backend environment variables.',
+      503
+    );
   }
 
   const payload = {
@@ -66,6 +100,7 @@ async function callGemini({ prompt, systemInstruction, contents, inlineImage, ma
       temperature: 0.7
     }
   };
+
   if (systemInstruction) {
     payload.systemInstruction = { parts: [{ text: systemInstruction }] };
   }
@@ -86,7 +121,7 @@ async function callGemini({ prompt, systemInstruction, contents, inlineImage, ma
   }
 
   const models = getCandidateModels();
-  let lastError = null;
+  const errors = [];
 
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -102,8 +137,16 @@ async function callGemini({ prompt, systemInstruction, contents, inlineImage, ma
       });
 
       if (!response.ok) {
-        const errText = await response.text();
-        lastError = new Error(`Gemini API (${model}, ${response.status}): ${errText}`);
+        const errText = await response.text().catch(() => '');
+        let detail = errText.slice(0, 220);
+        try {
+          const parsedErr = JSON.parse(errText);
+          detail = parsedErr?.error?.message || detail;
+        } catch (_e) {
+          // keep raw slice
+        }
+        errors.push(`${model} (HTTP ${response.status}): ${detail}`);
+
         const cooldownMs =
           response.status === 404
             ? 60 * 60 * 1000
@@ -111,7 +154,7 @@ async function callGemini({ prompt, systemInstruction, contents, inlineImage, ma
             ? 3 * 60 * 1000
             : 60 * 1000;
         modelCooldownUntil.set(model, Date.now() + cooldownMs);
-        console.warn(`[AI] ${model} returned ${response.status}; cooled down for ${cooldownMs / 1000}s`);
+        console.warn(`[AI] ${model} failed HTTP ${response.status}: ${detail}`);
         continue;
       }
 
@@ -127,17 +170,18 @@ async function callGemini({ prompt, systemInstruction, contents, inlineImage, ma
         modelCooldownUntil.delete(model);
         return { text, model };
       }
+
+      errors.push(`${model}: empty candidate response`);
     } catch (err) {
-      lastError = err;
+      errors.push(`${model}: ${err.message}`);
       modelCooldownUntil.set(model, Date.now() + 60 * 1000);
-      console.warn(`[AI] ${model} failed: ${err.message}`);
+      console.warn(`[AI] ${model} request error: ${err.message}`);
     }
   }
 
-  if (lastError) {
-    console.warn('[AI] All Gemini candidate models failed:', lastError.message);
-  }
-  return null;
+  const summary = errors.join(' | ') || 'Unknown AI provider failure';
+  console.error(`[AI] All Gemini models failed: ${summary}`);
+  throw new AIServiceError(`AI generation failed across Gemini models: ${summary}`, 502);
 }
 
 /**
@@ -151,99 +195,117 @@ async function generateText({ prompt, tone = 'Professional', length = 'Medium' }
   const maxTokens = length === 'Short' ? 350 : length === 'Long' ? 1100 : 650;
   const systemInstruction = `You are AI Text Studio by Utkarsh Tripathi. Respond in clean Markdown formatting with headings and bullet points where helpful. Tone: ${tone}. Target length: ${length}.`;
   const live = await callGemini({ prompt, systemInstruction, maxOutputTokens: maxTokens });
-  if (live) {
-    const result = { text: live.text, provider: 'gemini', model: live.model };
+  const result = { text: live.text, provider: 'gemini', model: live.model };
+  if (process.env.NODE_ENV !== 'test') {
     setCachedResponse(cacheKey, result);
-    return result;
   }
-
-  const lengthNote =
-    length === 'Short'
-      ? 'Concise executive brief'
-      : length === 'Long'
-      ? 'Comprehensive deep-dive analysis'
-      : 'Balanced structured overview';
-
-  const fallback = [
-    `## ${prompt.slice(0, 80)}`,
-    ``,
-    `**Tone:** ${tone} · **Depth:** ${lengthNote}`,
-    ``,
-    `### Key Takeaways`,
-    `- **Core Concept:** ${prompt} is best approached by breaking goals into modular, measurable milestones.`,
-    `- **Practical Execution:** Combine clear problem framing, iterative testing, and user-centered design for reliable outcomes.`,
-    `- **Next Action:** Validate assumptions early with a working prototype and refine based on real feedback.`,
-    ``,
-    length === 'Long'
-      ? `### Strategic Breakdown\n1. **Foundation & Architecture:** Establish clean conventions, security defaults, and maintainable separation of concerns.\n2. **Implementation & Iteration:** Build core features first, verify edge cases, and monitor performance metrics.\n3. **Deployment & Polish:** Document configuration clearly and automate health checks before launch.\n`
-      : '',
-    `> *Generated in Demo Mode by AI Text Studio (add \`GEMINI_API_KEY\` in \`backend/.env\` for live Gemini responses).*`
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  return { text: fallback, provider: 'demo-fallback', model: 'simulated-gemini' };
+  return result;
 }
 
 /**
- * Project 9: Campus Helpdesk Chatbot
+ * Normalizes conversation history into alternating user/model turns for Gemini,
+ * removing leading assistant greeting messages and avoiding duplicate trailing user messages.
  */
-const CAMPUS_SYSTEM_PROMPT = `You are "Campus Assistant — Built by Utkarsh Tripathi", a helpful, accurate university helpdesk assistant. Answer questions about admissions, academic courses, campus facilities (library, labs, hostels, sports), and academic schedules concisely and warmly.`;
+function buildGeminiConversation(history = [], currentMessage) {
+  const raw = Array.isArray(history) ? history.slice(-12) : [];
+  const normalized = [];
+
+  for (const msg of raw) {
+    const text = String(msg?.content || '').trim();
+    if (!text) continue;
+    const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
+
+    // Gemini requires conversation history to start with a 'user' turn
+    if (normalized.length === 0 && role === 'model') continue;
+
+    // Avoid consecutive messages with the same role
+    const prev = normalized[normalized.length - 1];
+    if (prev && prev.role === role) {
+      prev.parts[0].text = `${prev.parts[0].text}\n${text}`;
+    } else {
+      normalized.push({ role, parts: [{ text }] });
+    }
+  }
+
+  const trimmedCurrent = String(currentMessage || '').trim();
+  const last = normalized[normalized.length - 1];
+  if (!last || last.role !== 'user' || last.parts[0].text !== trimmedCurrent) {
+    if (last && last.role === 'user') {
+      normalized[normalized.length - 1] = { role: 'user', parts: [{ text: trimmedCurrent }] };
+    } else {
+      normalized.push({ role: 'user', parts: [{ text: trimmedCurrent }] });
+    }
+  }
+
+  return normalized;
+}
+
+/**
+ * Project 9: Real AI-Powered University Helpdesk Chatbot with Grounded Retrieval
+ */
+const CAMPUS_SYSTEM_PROMPT = `You are "Campus Assistant — Built by Utkarsh Tripathi", an accurate, helpful university helpdesk AI assistant.
+Rules:
+1. Answer the user's specific question directly using natural language and conversation history for follow-ups.
+2. Whenever verified university context is provided below, ground your answer in those facts and include relevant clickable Markdown source links (e.g., [Official Website](https://...)).
+3. Cover admissions, courses/departments, campus facilities, hostels, schedules, eligibility, placements, fees, location, and contact details accurately.
+4. NEVER invent unverified fee numbers, exact cutoff ranks, admission dates, or placement package statistics. If exact verified figures are not in the retrieved context, clearly state that verified figures are not available here and link to the official university admissions/website page.
+5. Support any university the user asks about, not just one institution.`;
 
 async function campusChat({ message, history = [] }) {
-  const canCache = history.length <= 1 && process.env.NODE_ENV !== 'test';
+  const conversation = buildGeminiConversation(history, message);
+  const retrieval = await retrieveUniversityContext(message, history);
+
+  const canCache =
+    conversation.length <= 1 &&
+    process.env.NODE_ENV !== 'test' &&
+    !retrieval.contextText;
   const cacheKey = `chat:${message.trim().toLowerCase()}`;
   if (canCache) {
     const cached = getCachedResponse(cacheKey);
     if (cached) return { ...cached, cached: true };
   }
 
-  const formattedHistory = history
-    .slice(-8)
-    .map((msg) => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: String(msg.content || '') }]
-    }));
-
-  formattedHistory.push({ role: 'user', parts: [{ text: message }] });
+  const systemWithContext = retrieval.contextText
+    ? `${CAMPUS_SYSTEM_PROMPT}\n\nRetrieved University Knowledge:\n${retrieval.contextText}`
+    : CAMPUS_SYSTEM_PROMPT;
 
   const live = await callGemini({
-    systemInstruction: CAMPUS_SYSTEM_PROMPT,
-    contents: formattedHistory,
-    maxOutputTokens: 450
+    systemInstruction: systemWithContext,
+    contents: conversation,
+    maxOutputTokens: 700,
+    timeoutMs: 12000
   });
 
-  if (live) {
-    const resObj = { reply: live.text, provider: 'gemini', model: live.model };
-    if (canCache) setCachedResponse(cacheKey, resObj);
-    return resObj;
+  let reply = live.text;
+  if (retrieval.sources.length > 0 && !reply.includes('http')) {
+    const linksBlock = retrieval.sources
+      .slice(0, 3)
+      .map((s) => `- [${s.label}](${s.url})`)
+      .join('\n');
+    reply = `${reply}\n\n**Verified Sources:**\n${linksBlock}`;
   }
 
-  const q = message.toLowerCase();
-  let reply =
-    'Welcome to the University Helpdesk! I can help with **Admissions**, **Courses**, **Campus Facilities**, and **Schedules**. What would you like to know?';
-
-  if (q.includes('admission') || q.includes('apply') || q.includes('eligibility')) {
-    reply =
-      '**Admissions Overview:** Applications for Fall & Spring intakes open online via the Admissions Portal. Required items include academic transcripts, a valid ID, and entrance scorecards (or merit interview for B.Tech/BCA/MBA programs). Merit scholarships cover up to 50% tuition for top-10% applicants.';
-  } else if (q.includes('course') || q.includes('program') || q.includes('syllabus') || q.includes('branch')) {
-    reply =
-      '**Featured Courses & Programs:**\n- B.Tech in Computer Science & AI Engineering (4 Years)\n- BCA in Cloud & Full-Stack Development (3 Years)\n- M.Tech in Data Science & Machine Learning (2 Years)\n- Minor certifications in Web Security, DevOps, and Generative AI.';
-  } else if (q.includes('facilit') || q.includes('library') || q.includes('hostel') || q.includes('lab') || q.includes('wifi')) {
-    reply =
-      '**Campus Facilities:**\n- **Central Smart Library:** Open 7:00 AM – 11:00 PM with 24/7 digital IEEE/ACM access.\n- **AI & Cloud Innovation Labs:** GPU-equipped workstations and high-speed campus Wi-Fi 6.\n- **Hostels & Dining:** Separate AC/non-AC residences, 24/7 security, medical clinic, and sports complex.';
-  } else if (q.includes('schedule') || q.includes('timing') || q.includes('exam') || q.includes('calendar')) {
-    reply =
-      '**Academic Schedule:** Classes run Monday–Friday from 9:00 AM to 4:30 PM. Mid-semester assessments occur in Week 8, practical lab evaluations in Week 14, and end-semester exams in Week 16.';
-  }
-
-  return { reply, provider: 'demo-fallback', model: 'campus-helpdesk-assistant' };
+  const result = {
+    reply,
+    provider: 'gemini',
+    model: live.model,
+    subject: retrieval.subject || null,
+    sources: retrieval.sources
+  };
+  if (canCache) setCachedResponse(cacheKey, result);
+  return result;
 }
 
 /**
  * Project 10: ContentCraft AI (Blogs, Emails, Social Captions)
  */
-async function generateMarketingContent({ type = 'blog', topic, audience = 'Tech Professionals', tone = 'Engaging', keywords = '' }) {
+async function generateMarketingContent({
+  type = 'blog',
+  topic,
+  audience = 'Tech Professionals',
+  tone = 'Engaging',
+  keywords = ''
+}) {
   const cacheKey = `content:${type}:${topic}:${audience}:${tone}:${keywords}`;
   const cached = process.env.NODE_ENV !== 'test' ? getCachedResponse(cacheKey) : null;
   if (cached) return { ...cached, cached: true };
@@ -257,232 +319,293 @@ async function generateMarketingContent({ type = 'blog', topic, audience = 'Tech
   const prompt = prompts[type] || prompts.blog;
   const live = await callGemini({
     prompt,
-    systemInstruction: 'You are ContentCraft AI by Utkarsh Tripathi, an expert digital content strategist.',
+    systemInstruction:
+      'You are ContentCraft AI by Utkarsh Tripathi, an expert digital content strategist.',
     maxOutputTokens: 750
   });
 
-  if (live) {
-    const resObj = { content: live.text, provider: 'gemini', model: live.model };
+  const resObj = { content: live.text, provider: 'gemini', model: live.model };
+  if (process.env.NODE_ENV !== 'test') {
     setCachedResponse(cacheKey, resObj);
-    return resObj;
   }
-
-  const kwList = keywords
-    ? keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean)
-    : ['innovation', 'growth', 'strategy'];
-
-  let content = '';
-  if (type === 'email') {
-    content = `**Subject:** Unlocking Better Results with ${topic}\n\nHi ${audience},\n\nI hope your week is going great. I wanted to share a quick update regarding **${topic}** and how it directly supports your goals around ${kwList.join(', ')}.\n\n### Why It Matters Now\n- Streamlines daily workflows with measurable efficiency gains\n- Keeps your team aligned with ${tone.toLowerCase()} communication\n- Delivers immediate value without steep onboarding\n\nWould you be open to a brief 15-minute walkthrough this week?\n\nBest regards,\n**Utkarsh Tripathi**\nContentCraft AI`;
-  } else if (type === 'social') {
-    content = `### 1. LinkedIn Post\nExploring **${topic}** for ${audience} 🚀 Focusing on ${kwList.join(', ')} is changing how modern teams ship faster and smarter. What's your top takeaway? #${kwList[0]?.replace(/\s+/g, '') || 'Tech'} #Innovation\n\n### 2. X / Twitter Thread Opener\nMost ${audience} overlook this about ${topic}: consistency + ${kwList[0] || 'clarity'} beats complexity every time. Here's why 🧵👇\n\n### 3. Instagram Caption\nLevel up your approach to ${topic} ✨ Built for ${audience} who care about real impact. ${kwList.map((k) => `#${k.replace(/\s+/g, '')}`).join(' ')}`;
-  } else {
-    content = `# ${topic}: A Practical Playbook for ${audience}\n\nIn today's fast-moving landscape, mastering **${topic}** gives ${audience} a decisive edge. Driven by ${kwList.join(', ')}, the most effective teams focus on clarity and execution.\n\n## 1. Start with Clear Objectives\nDefine who you serve and the exact outcome you want to achieve before choosing tools.\n\n## 2. Build Repeatable Systems\nTurn one-off wins into documented workflows that scale across projects.\n\n## 3. Measure & Iterate\nTrack engagement, gather feedback, and refine your ${tone.toLowerCase()} voice over time.\n\n*Published with ContentCraft AI by Utkarsh Tripathi.*`;
-  }
-
-  return { content, provider: 'demo-fallback', model: 'contentcraft-engine' };
+  return resObj;
 }
 
-/**
- * Project 11: VisionAI Studio (Text-to-Image & Image Captioning)
- */
-async function generateImageFromPrompt(prompt) {
-  const cacheKey = `img:${prompt.trim().toLowerCase()}`;
-  const cached = process.env.NODE_ENV !== 'test' ? getCachedResponse(cacheKey) : null;
-  if (cached) return { ...cached, cached: true };
-
-  const notices = [];
-  const hfKey = getHfKey();
+async function generateViaHuggingFace(prompt, hfKey) {
   const now = Date.now();
+  const routerErrors = [];
 
-  if (hfKey && process.env.NODE_ENV !== 'test') {
-    if (hfDisabledUntil > now) {
-      if (hfDisabledNotice) notices.push(hfDisabledNotice);
-    } else {
-      try {
-        const response = await fetch(
-          'https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers',
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${hfKey}`,
-              'Content-Type': 'application/json'
-            },
-            signal: AbortSignal.timeout(8000),
-            body: JSON.stringify({ inputs: prompt })
-          }
-        );
-        if (response.ok) {
+  if (hfDisabledUntil <= now) {
+    try {
+      const url =
+        'https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers';
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${hfKey}`,
+          'Content-Type': 'application/json'
+        },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ inputs: prompt })
+      });
+
+      if (response.ok) {
+        const contentType = response.headers.get('content-type') || 'image/png';
+        if (contentType.startsWith('image/')) {
           const buffer = Buffer.from(await response.arrayBuffer());
-          const mime = response.headers.get('content-type') || 'image/png';
-          const resObj = {
-            imageUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+          return {
+            imageUrl: `data:${contentType};base64,${buffer.toString('base64')}`,
             provider: 'huggingface',
-            model: 'stable-diffusion-3-medium-diffusers',
+            model: 'stabilityai/stable-diffusion-3-medium-diffusers',
             prompt
           };
-          setCachedResponse(cacheKey, resObj);
-          return resObj;
         }
+      } else {
         const errBody = await response.text().catch(() => '');
-        if (response.status === 402) {
-          hfDisabledNotice = 'Hugging Face token has no remaining Inference Providers credits (HTTP 402).';
-          hfDisabledUntil = Date.now() + 5 * 60 * 1000;
-        } else {
-          hfDisabledNotice = `Hugging Face returned HTTP ${response.status}: ${errBody.slice(0, 100)}`;
-          hfDisabledUntil = Date.now() + 60 * 1000;
-        }
-        notices.push(hfDisabledNotice);
-      } catch (err) {
-        notices.push(`Hugging Face timeout/error: ${err.message}`);
+        const msg =
+          response.status === 402
+            ? 'Hugging Face Inference Providers credits exhausted (HTTP 402).'
+            : `Hugging Face Router HTTP ${response.status}: ${errBody.slice(0, 120)}`;
+        hfDisabledReason = msg;
+        hfDisabledUntil = Date.now() + (response.status === 402 ? 5 * 60 * 1000 : 60 * 1000);
+        routerErrors.push(msg);
       }
+    } catch (err) {
+      routerErrors.push(`HF Router error: ${err.message}`);
     }
+  } else if (hfDisabledReason) {
+    routerErrors.push(hfDisabledReason);
   }
 
-  // Secondary raster attempt: Gemini Image models (skipped during cooldown after 429)
-  const geminiKey = getGeminiKey();
-  if (geminiKey && process.env.NODE_ENV !== 'test') {
-    if (geminiRasterDisabledUntil > now) {
-      if (geminiRasterNotice) notices.push(geminiRasterNotice);
-    } else {
-      for (const imgModel of ['gemini-3.1-flash-image', 'gemini-2.5-flash-image']) {
-        try {
-          const r = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${imgModel}:generateContent?key=${encodeURIComponent(
-              geminiKey
-            )}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              signal: AbortSignal.timeout(6000),
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: `Generate an image of: ${prompt}` }] }],
-                generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
-              })
-            }
-          );
-          if (r.ok) {
-            const d = await r.json();
-            const imgPart = d?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-            if (imgPart) {
-              const resObj = {
-                imageUrl: `data:${imgPart.inlineData.mimeType || 'image/png'};base64,${imgPart.inlineData.data}`,
-                provider: 'gemini-image',
-                model: imgModel,
-                prompt
-              };
-              setCachedResponse(cacheKey, resObj);
-              return resObj;
-            }
-          } else {
-            if (r.status === 429) {
-              geminiRasterNotice = `Gemini raster model (${imgModel}) quota exceeded (HTTP 429).`;
-              geminiRasterDisabledUntil = Date.now() + 5 * 60 * 1000;
-              notices.push(geminiRasterNotice);
-            }
-            break;
-          }
-        } catch (_err) {
-          break;
-        }
-      }
+  // Hugging Face Space Gradio API (black-forest-labs/FLUX.1-schnell)
+  const spaceHeaders = {
+    'Content-Type': 'application/json',
+    ...(hfKey ? { Authorization: `Bearer ${hfKey}` } : {})
+  };
+  const submitRes = await fetch(
+    'https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer',
+    {
+      method: 'POST',
+      headers: spaceHeaders,
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ data: [prompt, 0, true, 768, 512, 4] })
     }
-
-    // Fast Live Gemini SVG Illustrator fallback
-    const svgPrompt = `Create a clean, vibrant SVG illustration (800x500, viewBox="0 0 800 500") depicting: "${prompt}". Keep it compact using 6 to 10 simple SVG shapes and 1-2 gradients so it completes in under 500 tokens. Return ONLY raw <svg ...>...</svg> markup with no markdown fences and no script tags.`;
-    const svgLive = await callGemini({ prompt: svgPrompt, maxOutputTokens: 800, timeoutMs: 10000 });
-    if (svgLive && svgLive.text.includes('<svg')) {
-      const match = svgLive.text.match(/<svg[\s\S]*<\/svg>/i);
-      if (match) {
-        const cleanSvg = match[0]
-          .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi, '')
-          .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '');
-        const b64 = Buffer.from(cleanSvg, 'utf8').toString('base64');
-        const resObj = {
-          imageUrl: `data:image/svg+xml;base64,${b64}`,
-          provider: 'gemini-svg-illustrator',
-          model: svgLive.model,
-          notice: notices.join(' ') || 'Generated live vector illustration via Gemini.',
-          prompt
-        };
-        setCachedResponse(cacheKey, resObj);
-        return resObj;
-      }
-    }
+  );
+  if (!submitRes.ok) {
+    const errText = await submitRes.text().catch(() => '');
+    throw new Error(
+      `${routerErrors.join(' | ')} | HF FLUX Space submit HTTP ${submitRes.status}: ${errText.slice(0, 120)}`
+    );
+  }
+  const { event_id: eventId } = await submitRes.json();
+  if (!eventId) {
+    throw new Error('HF FLUX Space did not return an event_id');
   }
 
-  // Deterministic procedural SVG artwork data-URI so preview + download work offline
-  const safeTitle = String(prompt || 'AI Artwork')
-    .replace(/[<>&"']/g, '')
-    .slice(0, 48);
-  let hash = 0;
-  for (let i = 0; i < safeTitle.length; i += 1) {
-    hash = safeTitle.charCodeAt(i) + ((hash << 5) - hash);
+  const sseRes = await fetch(
+    `https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/call/infer/${eventId}`,
+    {
+      headers: hfKey ? { Authorization: `Bearer ${hfKey}` } : {},
+      signal: AbortSignal.timeout(25000)
+    }
+  );
+  if (!sseRes.ok) {
+    throw new Error(`HF FLUX Space stream HTTP ${sseRes.status}`);
   }
-  const hue1 = Math.abs(hash) % 360;
-  const hue2 = (hue1 + 55) % 360;
-  const hue3 = (hue1 + 140) % 360;
+  const sseText = await sseRes.text();
+  const dataMatch = sseText.match(/event:\s*complete[\s\S]*?data:\s*(\[[\s\S]*?\])\s*(?:\n|$)/);
+  if (!dataMatch) {
+    throw new Error(`HF FLUX Space returned no complete image event: ${sseText.slice(0, 160)}`);
+  }
+  const parsed = JSON.parse(dataMatch[1]);
+  const fileUrl = parsed?.[0]?.url;
+  if (!fileUrl) {
+    throw new Error('HF FLUX Space response missing image URL');
+  }
 
-  const statusLine = hfKey
-    ? 'VisionAI Studio by Utkarsh Tripathi · Fallback Preview (API credits/quota unavailable)'
-    : 'VisionAI Studio by Utkarsh Tripathi · Procedural Preview (set HF_API_KEY in backend/.env)';
+  const imgRes = await fetch(fileUrl, {
+    headers: hfKey ? { Authorization: `Bearer ${hfKey}` } : {},
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!imgRes.ok) {
+    throw new Error(`Failed to fetch generated FLUX image (HTTP ${imgRes.status})`);
+  }
+  const imgMime = imgRes.headers.get('content-type') || 'image/webp';
+  const imgBuf = Buffer.from(await imgRes.arrayBuffer());
+  if (imgBuf.byteLength < 1024) {
+    throw new Error('HF FLUX Space returned an unexpectedly small image payload');
+  }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="hsl(${hue1}, 70%, 18%)" />
-      <stop offset="55%" stop-color="hsl(${hue2}, 65%, 30%)" />
-      <stop offset="100%" stop-color="hsl(${hue3}, 75%, 22%)" />
-    </linearGradient>
-    <radialGradient id="orb" cx="50%" cy="45%" r="45%">
-      <stop offset="0%" stop-color="hsl(${hue2}, 90%, 72%)" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="hsl(${hue1}, 80%, 35%)" stop-opacity="0" />
-    </radialGradient>
-  </defs>
-  <rect width="800" height="500" fill="url(#bg)" />
-  <circle cx="400" cy="220" r="190" fill="url(#orb)" />
-  <circle cx="240" cy="150" r="70" fill="hsla(${hue3}, 85%, 65%, 0.25)" />
-  <circle cx="580" cy="310" r="110" fill="hsla(${hue1}, 85%, 70%, 0.2)" />
-  <path d="M0 390 Q 200 320 400 385 T 800 360 L 800 500 L 0 500 Z" fill="rgba(10,15,30,0.55)" />
-  <rect x="40" y="395" width="720" height="72" rx="14" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.22)" />
-  <text x="64" y="427" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#ffffff">${safeTitle}</text>
-  <text x="64" y="451" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="rgba(255,255,255,0.78)">${statusLine}</text>
-</svg>`;
-
-  const base64Svg = Buffer.from(svg, 'utf8').toString('base64');
   return {
-    imageUrl: `data:image/svg+xml;base64,${base64Svg}`,
-    provider: 'demo-svg-studio',
-    notice: notices.join(' '),
+    imageUrl: `data:${imgMime};base64,${imgBuf.toString('base64')}`,
+    provider: 'huggingface-flux',
+    model: 'black-forest-labs/FLUX.1-schnell',
     prompt
   };
 }
 
-async function captionImage({ base64Data, mimeType, fileName = 'uploaded-image' }) {
+async function generateViaGeminiImage(prompt, geminiKey) {
+  const now = Date.now();
+  if (geminiRasterDisabledUntil > now) {
+    throw new Error(geminiRasterReason || 'Gemini image model temporarily unavailable');
+  }
+
+  for (const imgModel of ['gemini-3.1-flash-image', 'gemini-2.5-flash-image']) {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${imgModel}:generateContent?key=${encodeURIComponent(
+        geminiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: `Generate a high-quality image of: ${prompt}` }] }],
+          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+        })
+      }
+    );
+
+    if (r.ok) {
+      const d = await r.json();
+      const imgPart = d?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (imgPart) {
+        return {
+          imageUrl: `data:${imgPart.inlineData.mimeType || 'image/png'};base64,${imgPart.inlineData.data}`,
+          provider: 'gemini-image',
+          model: imgModel,
+          prompt
+        };
+      }
+      throw new Error(`Gemini (${imgModel}) returned no image data.`);
+    }
+
+    const errText = await r.text().catch(() => '');
+    const reason =
+      r.status === 429
+        ? `Gemini image model (${imgModel}) quota exceeded (HTTP 429).`
+        : `Gemini image model (${imgModel}) failed HTTP ${r.status}: ${errText.slice(0, 140)}`;
+    if (r.status === 429) {
+      geminiRasterReason = reason;
+      geminiRasterDisabledUntil = Date.now() + 5 * 60 * 1000;
+    }
+    throw new Error(reason);
+  }
+  throw new Error('No Gemini image model available');
+}
+
+async function generateViaPollinations(prompt) {
+  const seed = Math.floor(Math.random() * 1000000);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+    prompt
+  )}?width=768&height=512&nologo=true&seed=${seed}`;
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'VisionAIStudio/1.0' },
+    signal: AbortSignal.timeout(25000)
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Pollinations returned HTTP ${response.status}: ${errText.slice(0, 140)}`);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.startsWith('image/')) {
+    throw new Error(`Pollinations returned non-image content-type: ${contentType}`);
+  }
+
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.byteLength < 1024) {
+    throw new Error('Pollinations returned an unexpectedly empty image payload.');
+  }
+
+  return {
+    imageUrl: `data:${contentType};base64,${buffer.toString('base64')}`,
+    provider: 'pollinations',
+    model: 'flux-diffusion',
+    prompt
+  };
+}
+
+/**
+ * Project 11: VisionAI Studio — Real Text-to-Image Generation (NO procedural fallbacks)
+ */
+async function generateImageFromPrompt(prompt, { skipCache = false } = {}) {
+  const trimmed = String(prompt || '').trim();
+  if (!trimmed) {
+    throw new AIServiceError('Image prompt cannot be empty.', 400);
+  }
+
+  const cacheKey = `img:${trimmed.toLowerCase()}`;
+  if (!skipCache && process.env.NODE_ENV !== 'test') {
+    const cached = getCachedResponse(cacheKey);
+    if (cached) return { ...cached, cached: true };
+  }
+
+  const configuredProvider = (process.env.IMAGE_PROVIDER || 'auto').trim().toLowerCase();
+  const hfKey = getHfKey();
+  const geminiKey = getGeminiKey();
+  const errors = [];
+
+  const attemptOrder =
+    configuredProvider === 'auto'
+      ? ['huggingface', 'gemini', 'pollinations']
+      : [configuredProvider];
+
+  for (const provider of attemptOrder) {
+    try {
+      if (provider === 'huggingface') {
+        if (!hfKey) {
+          errors.push('huggingface: HF_API_KEY not configured');
+          continue;
+        }
+        const resObj = await generateViaHuggingFace(trimmed, hfKey);
+        if (process.env.NODE_ENV !== 'test') setCachedResponse(cacheKey, resObj);
+        return resObj;
+      }
+
+      if (provider === 'gemini') {
+        if (!geminiKey) {
+          errors.push('gemini: GEMINI_API_KEY not configured');
+          continue;
+        }
+        const resObj = await generateViaGeminiImage(trimmed, geminiKey);
+        if (process.env.NODE_ENV !== 'test') setCachedResponse(cacheKey, resObj);
+        return resObj;
+      }
+
+      if (provider === 'pollinations') {
+        const resObj = await generateViaPollinations(trimmed);
+        if (process.env.NODE_ENV !== 'test') setCachedResponse(cacheKey, resObj);
+        return resObj;
+      }
+
+      errors.push(`Unsupported IMAGE_PROVIDER "${provider}"`);
+    } catch (err) {
+      console.warn(`[VisionAI] Provider ${provider} failed: ${err.message}`);
+      errors.push(`${provider}: ${err.message}`);
+    }
+  }
+
+  const detail = errors.join(' | ');
+  console.error(`[VisionAI] Real image generation failed: ${detail}`);
+  throw new AIServiceError(`Image generation failed: ${detail}`, 502);
+}
+
+async function captionImage({ base64Data, mimeType }) {
   const live = await callGemini({
     prompt:
       'Describe this image vividly in 2-3 sentences and provide 6 relevant social media hashtags at the end.',
-    inlineImage: { data: base64Data, mimeType }
+    inlineImage: { data: base64Data, mimeType },
+    maxOutputTokens: 400
   });
 
-  if (live) {
-    const hashtagMatches = live.text.match(/#[A-Za-z0-9_]+/g) || ['#VisionAI', '#Photography', '#AI'];
-    return {
-      caption: live.text,
-      hashtags: hashtagMatches,
-      provider: 'gemini-vision',
-      model: live.model
-    };
-  }
-
-  const cleanName = String(fileName).replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+  const hashtagMatches = live.text.match(/#[A-Za-z0-9_]+/g) || ['#VisionAI', '#Photography', '#AI'];
   return {
-    caption: `A crisp, visually balanced composition featuring ${cleanName || 'a modern subject'} with clean lighting, strong focal depth, and expressive visual contrast.`,
-    hashtags: ['#VisionAIStudio', '#UtkarshTripathi', '#CreativeTech', '#VisualStorytelling', '#AICaption', '#DigitalDesign'],
-    provider: 'demo-fallback'
+    caption: live.text,
+    hashtags: hashtagMatches,
+    provider: 'gemini-vision',
+    model: live.model
   };
 }
 
@@ -494,67 +617,28 @@ async function summarizeAndQuiz({ title, sourceText, subject = 'General' }) {
 
   const live = await callGemini({
     prompt,
-    systemInstruction: 'Return valid JSON only without markdown fences.'
+    systemInstruction: 'Return valid JSON only without markdown fences.',
+    maxOutputTokens: 1100
   });
 
-  if (live) {
-    try {
-      const cleaned = live.text.replace(/```json|```/g, '').trim();
-      const parsed = JSON.parse(cleaned);
-      if (parsed.summary && Array.isArray(parsed.quiz) && parsed.quiz.length > 0) {
-        return { ...parsed, provider: 'gemini', model: live.model };
-      }
-    } catch (_e) {
-      // Fallback below if JSON parsing fails
+  try {
+    const cleaned = live.text.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+    if (!parsed.summary || !Array.isArray(parsed.quiz) || parsed.quiz.length === 0) {
+      throw new Error('Missing summary or quiz fields in Gemini response');
     }
+    return { ...parsed, provider: 'gemini', model: live.model };
+  } catch (err) {
+    console.error(`[StudyAI] Failed to parse Gemini quiz JSON: ${err.message}`);
+    throw new AIServiceError(
+      `AI study pack generation returned invalid format: ${err.message}`,
+      502
+    );
   }
-
-  const sentences = sourceText
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 10);
-
-  const bulletLines = (sentences.length ? sentences.slice(0, 4) : [sourceText.slice(0, 140)]).map(
-    (s) => `• ${s}`
-  );
-
-  const summary = `**${title} (${subject}) — Key Study Summary**\n${bulletLines.join('\n')}`;
-
-  const quiz = [
-    {
-      question: `What is the primary focus of the "${title}" study notes?`,
-      options: [
-        sentences[0]?.slice(0, 75) || `Core principles of ${subject}`,
-        'Unrelated hardware assembly steps',
-        'Historical tax accounting rules',
-        'None of the above'
-      ],
-      answerIndex: 0,
-      explanation: `The notes open by establishing: ${sentences[0] || title}.`
-    },
-    {
-      question: `Which subject domain do these notes belong to?`,
-      options: ['Culinary Arts', subject || 'Computer Science', 'Marine Biology', 'Ancient Architecture'],
-      answerIndex: 1,
-      explanation: `This study pack is categorized under ${subject}.`
-    },
-    {
-      question: 'What is the best study workflow after reviewing an AI summary?',
-      options: [
-        'Skip practice entirely',
-        'Test recall immediately with active quiz questions',
-        'Delete the source notes',
-        'Memorize without checking explanations'
-      ],
-      answerIndex: 1,
-      explanation: 'Active recall using targeted quizzes significantly improves long-term retention.'
-    }
-  ];
-
-  return { summary, quiz, provider: 'demo-fallback' };
 }
 
 module.exports = {
+  AIServiceError,
   generateText,
   campusChat,
   generateMarketingContent,
@@ -562,5 +646,7 @@ module.exports = {
   captionImage,
   summarizeAndQuiz,
   getGeminiKey,
-  getHfKey
+  getHfKey,
+  buildGeminiConversation,
+  clearAIServiceStateForTests
 };

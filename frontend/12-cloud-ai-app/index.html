@@ -68,27 +68,37 @@
           <div class="status-row"><span>Service Status</span><strong style="color:#15803d;">${h.status.toUpperCase()}</strong></div>
           <div class="status-row"><span>Environment</span><strong>${h.environment}</strong></div>
           <div class="status-row"><span>Database Mode</span><strong>${h.database.mode}</strong></div>
-          <div class="status-row"><span>Gemini API Key</span><strong>${h.aiConfigured.gemini ? 'Configured' : 'Demo Fallback'}</strong></div>
+          <div class="status-row"><span>Gemini API Key</span><strong>${h.aiConfigured.gemini ? 'Configured' : 'Not Configured'}</strong></div>
+          <div class="status-row"><span>Image Provider</span><strong>${h.aiConfigured.imageProvider || 'auto'}</strong></div>
           <div class="status-row"><span>Process Uptime</span><strong>${h.uptimeSeconds}s</strong></div>
           <div class="status-row"><span>Heap Used</span><strong>${h.memoryMb.heapUsed} MB</strong></div>`;
       } catch (err) {
-        box.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+        box.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
       }
     }
 
     document.getElementById('cloudAiForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const out = document.getElementById('cloudOutput');
+      const btn = e.target.querySelector('button[type="submit"]');
+      const prompt = document.getElementById('cloudPrompt').value.trim();
+      if (!prompt) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Running...';
       out.textContent = 'Running cloud inference...';
       try {
         const res = await utFetch('/api/ai/text', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: document.getElementById('cloudPrompt').value.trim(), tone: 'Technical', length: 'Medium' })
+          body: JSON.stringify({ prompt, tone: 'Technical', length: 'Medium' })
         });
-        out.innerHTML = renderSimpleMarkdown(res.data.text);
+        out.innerHTML = `${renderSimpleMarkdown(res.data.text)}<div style="font-size:0.78rem;color:#64748b;margin-top:0.5rem;">Provider: ${escapeHtml(res.data.provider)} (${escapeHtml(res.data.model)})</div>`;
       } catch (err) {
-        out.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+        out.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run AI Inference';
       }
     });
 

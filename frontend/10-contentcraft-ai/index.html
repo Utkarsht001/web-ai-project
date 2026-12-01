@@ -97,7 +97,12 @@
       history.slice(0, 8).forEach((item) => {
         const div = document.createElement('div');
         div.className = 'hist-item';
-        div.innerHTML = `<strong>[${item.type.toUpperCase()}] ${item.topic}</strong><div style="font-size:0.8rem;color:#6b7280;">${item.audience} · ${item.tone}</div>`;
+        const strong = document.createElement('strong');
+        strong.textContent = `[${item.type.toUpperCase()}] ${item.topic}`;
+        const meta = document.createElement('div');
+        meta.style.cssText = 'font-size:0.8rem;color:#6b7280;';
+        meta.textContent = `${item.audience} · ${item.tone}`;
+        div.append(strong, meta);
         div.onclick = () => {
           lastRaw = item.content;
           document.getElementById('contentOutput').innerHTML = renderSimpleMarkdown(item.content);
@@ -109,11 +114,17 @@
     document.getElementById('contentForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const out = document.getElementById('contentOutput');
-      out.textContent = 'Generating content...';
+      const btn = document.getElementById('genContentBtn');
+      const topic = document.getElementById('cTopic').value.trim();
+      if (!topic) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Generating...';
+      out.textContent = 'Generating content with AI...';
       try {
         const payload = {
           type: currentType,
-          topic: document.getElementById('cTopic').value.trim(),
+          topic,
           audience: document.getElementById('cAudience').value.trim(),
           tone: document.getElementById('cTone').value,
           keywords: document.getElementById('cKeywords').value.trim()
@@ -129,13 +140,21 @@
         localStorage.setItem(HIST_KEY, JSON.stringify(history.slice(0, 20)));
         renderHistory();
       } catch (err) {
-        out.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+        out.innerHTML = `<p style="color:#dc2626;">${escapeHtml(err.message)}</p>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate Content';
       }
     });
 
     document.getElementById('copyContentBtn').onclick = async () => {
       if (!lastRaw) return;
       await navigator.clipboard.writeText(lastRaw);
+      const copyBtn = document.getElementById('copyContentBtn');
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => {
+        copyBtn.textContent = 'Copy';
+      }, 1400);
     };
     document.getElementById('clearHistoryBtn').onclick = () => {
       history = [];
